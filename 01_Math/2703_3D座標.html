@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D空間の対称点と垂線の足 ビジュアライザー</title>
+    <!-- Tailwind CSS の読み込み -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts (Inter) -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Three.js および OrbitControls の読み込み -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #090d16;
+            color: #f8fafc;
+            user-select: none;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+        /* グラスモーフィズムパネル */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.6);
+        }
+        /* カスタムスクロールバー */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.35);
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D描画キャンバス -->
+    <div id="canvas-container"></div>
+
+    <!-- 上部統合コントロールパネル -->
+    <header class="fixed top-3 left-3 right-3 z-20 flex justify-center pointer-events-none">
+        <div class="glass-panel rounded-2xl p-2.5 sm:p-3 pointer-events-auto max-w-5xl w-full flex flex-col gap-2">
+            
+            <!-- 1段目: 基準点 P の選択（左） ＋ 選択解除・視点ボタン群（右寄せ） -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-700/60">
+                <!-- 基準点 P 選択 -->
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-xs font-bold text-amber-400 mr-1">基準点 P:</span>
+                    <button onclick="selectPointPattern(0)" id="btn-pattern-0" class="pattern-btn px-2.5 py-1 rounded-lg text-xs font-semibold transition-all bg-amber-500 text-slate-950 shadow-sm">
+                        P(2, 5, 1)
+                    </button>
+                    <button onclick="selectPointPattern(1)" id="btn-pattern-1" class="pattern-btn px-2.5 py-1 rounded-lg text-xs font-semibold transition-all bg-slate-800 text-slate-300 hover:bg-slate-700">
+                        P(-3, 4, 2)
+                    </button>
+                    <button onclick="selectPointPattern(2)" id="btn-pattern-2" class="pattern-btn px-2.5 py-1 rounded-lg text-xs font-semibold transition-all bg-slate-800 text-slate-300 hover:bg-slate-700">
+                        P(4, -2, -3)
+                    </button>
+                </div>
+
+                <!-- 選択解除 ＋ 視点変更ボタン群（右寄せ） -->
+                <div class="flex flex-wrap items-center justify-end gap-1.5 ml-auto">
+                    <button onclick="clearSelectedPoint()" class="px-2 py-1 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+                        選択解除（Pのみ）
+                    </button>
+                    <span class="text-slate-600 hidden sm:inline">|</span>
+                    <span class="text-xs font-bold text-sky-400">視点:</span>
+                    <button onclick="setCameraView('default')" id="view-default" class="view-btn px-2.5 py-1 rounded-lg text-xs font-semibold transition-all bg-sky-500 text-slate-950 shadow-sm">
+                        立体視
+                    </button>
+                    <button onclick="setCameraView('xy')" id="view-xy" class="view-btn px-2.5 py-1 rounded-lg text-xs font-semibold transition-all bg-slate-800 text-slate-300 hover:bg-slate-700">
+                        xy平面
+                    </button>
+                    <button onclick="setCameraView('yz')" id="view-yz" class="view-btn px-2.5 py-1 rounded-lg text-xs font-semibold transition-all bg-slate-800 text-slate-300 hover:bg-slate-700">
+                        yz平面
+                    </button>
+                    <button onclick="setCameraView('zx')" id="view-zx" class="view-btn px-2.5 py-1 rounded-lg text-xs font-semibold transition-all bg-slate-800 text-slate-300 hover:bg-slate-700">
+                        zx平面
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2段目: 表示したい点の選択（デフォルトはすべてOFF＝Pのみ表示） -->
+            <div class="flex flex-col gap-1">
+                <!-- 点の選択ボタン群 -->
+                <div id="point-selectors" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-1 max-h-24 sm:max-h-none overflow-y-auto pr-0.5">
+                    <!-- JSで動的に計算結果座標を生成 -->
+                </div>
+            </div>
+
+        </div>
+    </header>
+
+    <script>
+        // ==========================================
+        // 1. データ定義と状態管理
+        // ==========================================
+        const POINT_PATTERNS = [
+            { x: 2, y: 5, z: 1 },
+            { x: -3, y: 4, z: 2 },
+            { x: 4, y: -2, z: -3 }
+        ];
+
+        // 表示選択可能な点の定義（初期状態はすべて false = Pのみ表示）
+        // axisHighlight: 強調表示する軸 ('x'|'y'|'z')
+        // planeHighlight: 透過表示する平面 ('xy'|'yz'|'zx')
+        // views: 変化する座標成分がはっきり見える平面視点ボタンのリスト
+        const TARGET_DEFINITIONS = [
+            { id: 'A',   label: 'A',   desc: 'x軸垂線',   color: '#f43f5e', hex: 0xf43f5e, axisHighlight: 'x', views: ['yz'],       calc: p => ({ x: p.x, y: 0,   z: 0   }) },
+            { id: 'B',   label: 'B',   desc: 'y軸垂線',   color: '#10b981', hex: 0x10b981, axisHighlight: 'y', views: ['zx'],       calc: p => ({ x: 0,   y: p.y, z: 0   }) },
+            { id: 'C',   label: 'C',   desc: 'z軸垂線',   color: '#38bdf8', hex: 0x38bdf8, axisHighlight: 'z', views: ['xy'],       calc: p => ({ x: 0,   y: 0,   z: p.z }) },
+            { id: 'Px',  label: 'Px',  desc: 'x軸対称',   color: '#fb7185', hex: 0xfb7185, axisHighlight: 'x', views: ['yz'],       calc: p => ({ x: p.x, y: -p.y, z: -p.z }) },
+            { id: 'Py',  label: 'Py',  desc: 'y軸対称',   color: '#34d399', hex: 0x34d399, axisHighlight: 'y', views: ['zx'],       calc: p => ({ x: -p.x, y: p.y, z: -p.z }) },
+            { id: 'Pz',  label: 'Pz',  desc: 'z軸対称',   color: '#7dd3fc', hex: 0x7dd3fc, axisHighlight: 'z', views: ['xy'],       calc: p => ({ x: -p.x, y: -p.y, z: p.z }) },
+            { id: 'Pxy', label: 'Pxy', desc: 'xy平面対称', color: '#c084fc', hex: 0xc084fc, planeHighlight: 'xy', views: ['yz', 'zx'], calc: p => ({ x: p.x, y: p.y, z: -p.z }) },
+            { id: 'Pyz', label: 'Pyz', desc: 'yz平面対称', color: '#e879f9', hex: 0xe879f9, planeHighlight: 'yz', views: ['xy', 'zx'], calc: p => ({ x: -p.x, y: p.y, z: p.z }) },
+            { id: 'Pzx', label: 'Pzx', desc: 'zx平面対称', color: '#f472b6', hex: 0xf472b6, planeHighlight: 'zx', views: ['xy', 'yz'], calc: p => ({ x: p.x, y: -p.y, z: p.z }) },
+            { id: 'Po',  label: 'Po',  desc: '原点対称',   color: '#94a3b8', hex: 0x94a3b8, views: ['xy', 'yz', 'zx'], calc: p => ({ x: -p.x, y: -p.y, z: -p.z }) }
+        ];
+
+        let currentPatternIndex = 0;
+        let currentViewType = 'default';
+        let selectedPointId = null; // 選択中の点ID（nullの場合はPのみ表示）
+
+        // 立体視（デフォルト視点）のカメラ座標と注視点（画像のアングル・倍率を再現）
+        // 数学座標(x, y, z) -> Three.js(x, z, -y) に合わせて調整
+        const DEFAULT_CAMERA_POS = new THREE.Vector3(14.5, 6.8, -6.2);
+        const DEFAULT_LOOK_AT = new THREE.Vector3(0, 1.35, 0);
+
+        // Three.js グローバル変数
+        let scene, camera, renderer, controls;
+        let dynamicGroup; // Pや選択された点を格納するグループ
+        let isAnimatingCamera = false;
+        let targetCameraPos = DEFAULT_CAMERA_POS.clone();
+        let targetCameraUp = new THREE.Vector3(0, 1, 0);
+        let targetLookAt = DEFAULT_LOOK_AT.clone();
+
+        // ==========================================
+        // 2. 数学座標系 (右手系: z軸上向き) ⇔ Three.js 座標系 (y軸上向き) 変換
+        // ==========================================
+        // 数学(x, y, z) -> Three.js(x, z, -y) とすることで、
+        // z軸を垂直上向き(+Y)、カメラ(+X, +Y, -Z)から見たときに
+        // x軸(+X)が左下向き、y軸(+Y)が右下向きになる標準右手系を構成
+        function mathToThree(x, y, z) {
+            return new THREE.Vector3(x, z, -y);
+        }
+
+        // ==========================================
+        // 3. 初期化処理
+        // ==========================================
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            // 1. シーン作成
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x090d16);
+
+            // 2. カメラ作成（画像と同じ立体視アングルと倍率に設定）
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.copy(DEFAULT_CAMERA_POS);
+
+            // 3. レンダラー作成
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            container.appendChild(renderer.domElement);
+
+            // 4. コントロール (視点の自由移動)
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.minDistance = 4;
+            controls.maxDistance = 65;
+            // 上部パネルの分だけ注視点を少し上にずらし、グラフ全体が画面中央〜下部に綺麗に収まるようにする
+            controls.target.copy(DEFAULT_LOOK_AT);
+            targetLookAt.copy(DEFAULT_LOOK_AT);
+
+            // ユーザーが手動で操作を始めたら自動カメラ補間をキャンセル
+            controls.addEventListener('start', () => {
+                isAnimatingCamera = false;
+            });
+
+            // 5. ライティング
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
+            scene.add(ambientLight);
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.6);
+            dirLight.position.set(15, 25, 20);
+            scene.add(dirLight);
+
+            // 6. 座標軸・グリッド・基準面の構築
+            buildCoordinateSystem();
+
+            // 7. 動的オブジェクト用グループ
+            dynamicGroup = new THREE.Group();
+            scene.add(dynamicGroup);
+
+            // 8. UI構築と初回描画
+            renderSelectorUI();
+            updateAvailableViewButtons();
+            updateScenePoints();
+
+            // リサイズイベント
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        // ==========================================
+        // 4. 座標軸・グリッド・文字スプライト生成
+        // ==========================================
+        function buildCoordinateSystem() {
+            const axisLen = 7;
+
+            // グリッド（yz平面を薄く表示して奥行きと高さを直感的に把握しやすくする）
+            const gridHelper = new THREE.GridHelper(12, 12, 0x334155, 0x1e293b);
+            gridHelper.rotation.z = Math.PI / 2;
+            gridHelper.material.transparent = true;
+            gridHelper.material.opacity = 0.35;
+            scene.add(gridHelper);
+
+            // 軸の作成ヘルパー (正方向は実線、負方向は破線)
+            const axesConfig = [
+                { dir: mathToThree(1, 0, 0).normalize(), color: 0xf43f5e, label: 'x', labelColor: '#fb7185' },
+                { dir: mathToThree(0, 1, 0).normalize(), color: 0x10b981, label: 'y', labelColor: '#34d399' },
+                { dir: mathToThree(0, 0, 1).normalize(), color: 0x38bdf8, label: 'z', labelColor: '#7dd3fc' }
+            ];
+
+            axesConfig.forEach(ax => {
+                // 正の方向（矢印付き）
+                const arrowHelper = new THREE.ArrowHelper(ax.dir, new THREE.Vector3(0, 0, 0), axisLen, ax.color, 0.5, 0.25);
+                scene.add(arrowHelper);
+
+                // 負の方向（破線）
+                const negEnd = ax.dir.clone().multiplyScalar(-axisLen);
+                const negGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), negEnd]);
+                const negMat = new THREE.LineDashedMaterial({
+                    color: ax.color,
+                    dashSize: 0.3,
+                    gapSize: 0.25,
+                    transparent: true,
+                    opacity: 0.45
+                });
+                const negLine = new THREE.Line(negGeo, negMat);
+                negLine.computeLineDistances();
+                scene.add(negLine);
+
+                // 軸の先端ラベル (x, y, z)
+                const labelPos = ax.dir.clone().multiplyScalar(axisLen + 0.7);
+                const sprite = createTextSprite(ax.label, ax.labelColor, 46);
+                sprite.position.copy(labelPos);
+                scene.add(sprite);
+            });
+
+            // 原点 O の表示
+            const originGeo = new THREE.SphereGeometry(0.14, 16, 16);
+            const originMat = new THREE.MeshBasicMaterial({ color: 0x94a3b8 });
+            const originMesh = new THREE.Mesh(originGeo, originMat);
+            scene.add(originMesh);
+
+            const originSprite = createTextSprite('O', '#cbd5e1', 38);
+            originSprite.position.set(0.3, -0.5, -0.5);
+            scene.add(originSprite);
+        }
+
+        function createTextSprite(text, colorStr, fontSize = 36) {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            const font = `700 ${fontSize}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
+            ctx.font = font;
+
+            const metrics = ctx.measureText(text);
+            const paddingX = 20;
+            const paddingY = 14;
+            canvas.width = Math.ceil(metrics.width + paddingX * 2);
+            canvas.height = Math.ceil(fontSize * 1.4 + paddingY * 2);
+
+            // 背景ピル（視認性向上）
+            ctx.fillStyle = 'rgba(9, 13, 22, 0.78)';
+            const r = 12;
+            ctx.beginPath();
+            ctx.moveTo(r, 0);
+            ctx.lineTo(canvas.width - r, 0);
+            ctx.quadraticCurveTo(canvas.width, 0, canvas.width, r);
+            ctx.lineTo(canvas.width, canvas.height - r);
+            ctx.quadraticCurveTo(canvas.width, canvas.height, canvas.width - r, canvas.height);
+            ctx.lineTo(r, canvas.height);
+            ctx.quadraticCurveTo(0, canvas.height, 0, canvas.height - r);
+            ctx.lineTo(0, r);
+            ctx.quadraticCurveTo(0, 0, r, 0);
+            ctx.closePath();
+            ctx.fill();
+
+            // テキスト描画
+            ctx.font = font;
+            ctx.fillStyle = colorStr;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.minFilter = THREE.LinearFilter;
+            const spriteMat = new THREE.SpriteMaterial({
+                map: texture,
+                transparent: true,
+                depthTest: false
+            });
+            const sprite = new THREE.Sprite(spriteMat);
+
+            // スプライトの3D空間上の表示スケール
+            const scaleFactor = 0.016;
+            sprite.scale.set(canvas.width * scaleFactor, canvas.height * scaleFactor, 1);
+            return sprite;
+        }
+
+        // ==========================================
+        // 5. 3D空間上の点・垂線・対称線・軸/平面ハイライトの描画更新
+        // ==========================================
+        function updateScenePoints() {
+            // 既存の動的オブジェクトを削除
+            while (dynamicGroup.children.length > 0) {
+                const obj = dynamicGroup.children[0];
+                if (obj.geometry) obj.geometry.dispose();
+                if (obj.material) {
+                    if (obj.material.map) obj.material.map.dispose();
+                    obj.material.dispose();
+                }
+                dynamicGroup.remove(obj);
+            }
+
+            const p = POINT_PATTERNS[currentPatternIndex];
+            const posP = mathToThree(p.x, p.y, p.z);
+
+            // 1. 基準点 P は常に表示（さらに小さくスマートなサイズに調整）
+            addPointMarker(dynamicGroup, posP, 'P', p, 0xf59e0b, 0.14, 0.85);
+
+            // 点 P の空間位置が分かる直方体ガイド（各面・各軸への黄色い薄い破線）を描画
+            addPointLocationGuides(dynamicGroup, p);
+
+            // 強調する軸・透過表示する平面の重複防止用セット
+            const highlightedAxes = new Set();
+            const highlightedPlanes = new Set();
+
+            // 選択された点（1つだけ）を描画
+            if (selectedPointId) {
+                const def = TARGET_DEFINITIONS.find(d => d.id === selectedPointId);
+                if (def) {
+                    const coords = def.calc(p);
+                    const posTarget = mathToThree(coords.x, coords.y, coords.z);
+
+                    // 点マーカーとラベル（視点に応じて点と重なりにくい方向・距離へオフセット）
+                    addPointMarker(dynamicGroup, posTarget, def.label, coords, def.hex, 0.12, 0.8);
+
+                    // 基準点 P と選択された点を結ぶ破線
+                    const lineGeo = new THREE.BufferGeometry().setFromPoints([posP, posTarget]);
+                    const lineMat = new THREE.LineDashedMaterial({
+                        color: def.hex,
+                        dashSize: 0.25,
+                        gapSize: 0.18,
+                        transparent: true,
+                        opacity: 0.85
+                    });
+                    const dashedLine = new THREE.Line(lineGeo, lineMat);
+                    dashedLine.computeLineDistances();
+                    dynamicGroup.add(dashedLine);
+
+                    // 強調する軸や透過平面の登録
+                    if (def.axisHighlight) {
+                        highlightedAxes.add(def.axisHighlight);
+                    }
+                    if (def.planeHighlight) {
+                        highlightedPlanes.add(def.planeHighlight);
+                    }
+                }
+            }
+
+            // 軸・平面ハイライトの描画
+            highlightedAxes.forEach(axis => {
+                const axisColors = { x: 0xf43f5e, y: 0x10b981, z: 0x38bdf8 };
+                addAxisHighlight(dynamicGroup, axis, axisColors[axis] || 0xfbbf24);
+            });
+            highlightedPlanes.forEach(plane => addPlaneHighlight(dynamicGroup, plane, 0xc084fc));
+        }
+
+        // 点 P の空間位置が直感的に分かるよう各面・各軸への黄色い薄い破線ガイドを描画
+        function addPointLocationGuides(group, p) {
+            const p3d = mathToThree(p.x, p.y, p.z);
+            const pxy = mathToThree(p.x, p.y, 0);
+            const pyz = mathToThree(0, p.y, p.z);
+            const pzx = mathToThree(p.x, 0, p.z);
+            const ax = mathToThree(p.x, 0, 0);
+            const ay = mathToThree(0, p.y, 0);
+            const az = mathToThree(0, 0, p.z);
+
+            const segments = [
+                [p3d, pxy], [p3d, pyz], [p3d, pzx],
+                [pxy, ax],  [pxy, ay],
+                [pyz, ay],  [pyz, az],
+                [pzx, ax],  [pzx, az]
+            ];
+
+            const guideMat = new THREE.LineDashedMaterial({
+                color: 0xfde047,
+                dashSize: 0.2,
+                gapSize: 0.18,
+                transparent: true,
+                opacity: 0.28
+            });
+
+            segments.forEach(([start, end]) => {
+                if (start.distanceToSquared(end) < 0.0001) return;
+                const geo = new THREE.BufferGeometry().setFromPoints([start, end]);
+                const line = new THREE.Line(geo, guideMat);
+                line.computeLineDistances();
+                group.add(line);
+            });
+        }
+
+        // 点マーカーとラベルの追加（視点に応じて点が隠れないオフセットと renderOrder を設定）
+        function addPointMarker(group, pos, name, coords, colorHex, radius = 0.13, yOffset = 0.8) {
+            // メインの球体マーカー
+            const geo = new THREE.SphereGeometry(radius, 24, 24);
+            const mat = new THREE.MeshStandardMaterial({
+                color: colorHex,
+                emissive: colorHex,
+                emissiveIntensity: 0.45,
+                roughness: 0.25,
+                metalness: 0.1
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.copy(pos);
+            mesh.renderOrder = 20;
+            group.add(mesh);
+
+            // 外側の薄いグローリング
+            const ringGeo = new THREE.SphereGeometry(radius * 1.65, 20, 20);
+            const ringMat = new THREE.MeshBasicMaterial({
+                color: colorHex,
+                transparent: true,
+                opacity: 0.28,
+                depthWrite: false
+            });
+            const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+            ringMesh.position.copy(pos);
+            ringMesh.renderOrder = 19;
+            group.add(ringMesh);
+
+            // 座標テキストスプライト
+            const colorStr = '#' + colorHex.toString(16).padStart(6, '0');
+            const labelText = `${name}(${coords.x}, ${coords.y}, ${coords.z})`;
+            const sprite = createTextSprite(labelText, colorStr, 30);
+
+            // 現在の視点に応じて点と重なりにくい方向へラベルを配置
+            const offset = new THREE.Vector3(0, yOffset, 0);
+            if (currentViewType === 'xy') {
+                // xy平面視点（+Z方向から見る）では y軸上方向（Three.js の -Z方向）にずらす
+                offset.set(0, 0, -yOffset * 1.15);
+            } else if (currentViewType === 'yz') {
+                offset.set(0, yOffset * 1.1, 0);
+            } else if (currentViewType === 'zx') {
+                offset.set(yOffset * 1.1, 0, 0);
+            }
+
+            sprite.position.copy(pos).add(offset);
+            sprite.renderOrder = 10;
+            group.add(sprite);
+        }
+
+        // 垂線の足・軸対称のときに該当の軸を軸本来の色の太線で強調表示
+        function addAxisHighlight(group, axis, colorHex) {
+            const length = 14;
+            const cylGeo = new THREE.CylinderGeometry(0.048, 0.048, length, 16);
+            const cylMat = new THREE.MeshBasicMaterial({
+                color: colorHex,
+                transparent: true,
+                opacity: 0.85
+            });
+            const mesh = new THREE.Mesh(cylGeo, cylMat);
+
+            if (axis === 'x') {
+                // 数学の x軸 = Three.js の X軸
+                mesh.rotation.z = Math.PI / 2;
+            } else if (axis === 'y') {
+                // 数学の y軸 = Three.js の Z軸
+                mesh.rotation.x = Math.PI / 2;
+            }
+            // 数学の z軸 = Three.js の Y軸（デフォルトのまま）
+            group.add(mesh);
+        }
+
+        // 平面対称のときに該当の平面を半透明プレート＋枠線で表示
+        function addPlaneHighlight(group, plane, colorHex) {
+            const size = 12;
+            const planeGeo = new THREE.PlaneGeometry(size, size);
+            const planeMat = new THREE.MeshBasicMaterial({
+                color: colorHex,
+                transparent: true,
+                opacity: 0.16,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            });
+            const planeMesh = new THREE.Mesh(planeGeo, planeMat);
+
+            const edgesGeo = new THREE.EdgesGeometry(planeGeo);
+            const edgesMat = new THREE.LineBasicMaterial({
+                color: colorHex,
+                transparent: true,
+                opacity: 0.55
+            });
+            const edgesMesh = new THREE.LineSegments(edgesGeo, edgesMat);
+            planeMesh.add(edgesMesh);
+
+            if (plane === 'xy') {
+                // 数学の xy平面 = Three.js の XZ平面
+                planeMesh.rotation.x = Math.PI / 2;
+            } else if (plane === 'yz') {
+                // 数学の yz平面 = Three.js の YZ平面
+                planeMesh.rotation.y = Math.PI / 2;
+            }
+            // 数学の zx平面 = Three.js の XY平面（デフォルトのまま）
+            group.add(planeMesh);
+        }
+
+        // ==========================================
+        // 6. UIレンダリングとイベントハンドラ
+        // ==========================================
+        // 選択時に基準点 P から「変化しない座標成分」を黄色文字で強調フォーマット
+        function formatCoordWithUnchangedHighlight(coords, baseP, isSelected) {
+            const keys = ['x', 'y', 'z'];
+            const parts = keys.map(k => {
+                const val = coords[k];
+                if (isSelected && val === baseP[k]) {
+                    return `<span class="text-yellow-300 font-extrabold">${val}</span>`;
+                }
+                return `<span>${val}</span>`;
+            });
+            return `(${parts.join(', ')})`;
+        }
+
+        function renderSelectorUI() {
+            const container = document.getElementById('point-selectors');
+            const p = POINT_PATTERNS[currentPatternIndex];
+            container.innerHTML = '';
+
+            TARGET_DEFINITIONS.forEach(def => {
+                const coords = def.calc(p);
+                const isSelected = (selectedPointId === def.id);
+                const coordHtml = formatCoordWithUnchangedHighlight(coords, p, isSelected);
+
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.onclick = () => selectSinglePoint(def.id);
+                btn.className = isSelected
+                    ? 'flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs font-semibold transition-all bg-slate-700/95 text-white ring-1 ring-amber-400 shadow-sm text-left truncate'
+                    : 'flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs font-medium transition-all bg-slate-800/75 hover:bg-slate-700/80 text-slate-300 border border-slate-700/70 text-left truncate';
+
+                btn.innerHTML = `
+                    <span class="w-2 h-2 rounded-full shrink-0" style="background-color: ${def.color};"></span>
+                    <span class="text-[11px] font-bold truncate" style="color: ${def.color};">${def.desc}</span>
+                    <span class="font-bold shrink-0" style="color: ${def.color};">${def.label}</span>
+                    <span class="font-mono text-[11px] shrink-0">${coordHtml}</span>
+                `;
+                container.appendChild(btn);
+            });
+        }
+
+        function selectPointPattern(index) {
+            currentPatternIndex = index;
+            [0, 1, 2].forEach(i => {
+                const btn = document.getElementById(`btn-pattern-${i}`);
+                if (!btn) return;
+                if (i === index) {
+                    btn.className = 'pattern-btn px-2.5 py-1 rounded-lg text-xs font-semibold transition-all bg-amber-500 text-slate-950 shadow-sm';
+                } else {
+                    btn.className = 'pattern-btn px-2.5 py-1 rounded-lg text-xs font-semibold transition-all bg-slate-800 text-slate-300 hover:bg-slate-700';
+                }
+            });
+            renderSelectorUI();
+            updateScenePoints();
+        }
+
+        function selectSinglePoint(id) {
+            // 同じボタンを再クリックしたら解除（Pのみ）
+            selectedPointId = (selectedPointId === id) ? null : id;
+            renderSelectorUI();
+            updateAvailableViewButtons();
+            updateScenePoints();
+        }
+
+        function clearSelectedPoint() {
+            selectedPointId = null;
+            renderSelectorUI();
+            updateAvailableViewButtons();
+            updateScenePoints();
+        }
+
+        // 選択中の点に応じて、変化する座標が見やすい視点ボタンのみ表示する
+        function updateAvailableViewButtons() {
+            const allViews = ['xy', 'yz', 'zx'];
+            let allowedViews = allViews;
+
+            if (selectedPointId) {
+                const def = TARGET_DEFINITIONS.find(d => d.id === selectedPointId);
+                if (def && def.views) {
+                    allowedViews = def.views;
+                }
+            }
+
+            allViews.forEach(v => {
+                const btn = document.getElementById(`view-${v}`);
+                if (!btn) return;
+                if (allowedViews.includes(v)) {
+                    btn.classList.remove('hidden');
+                } else {
+                    btn.classList.add('hidden');
+                }
+            });
+
+            // 現在の平面視点が非表示になった場合は立体視へ戻す
+            if (currentViewType !== 'default' && !allowedViews.includes(currentViewType)) {
+                setCameraView('default');
+            }
+        }
+
+        function setCameraView(viewType) {
+            currentViewType = viewType;
+
+            // ボタンのアクティブスタイル更新
+            ['default', 'xy', 'yz', 'zx'].forEach(v => {
+                const btn = document.getElementById(`view-${v}`);
+                if (!btn) return;
+                if (v === viewType) {
+                    btn.className = btn.className.replace(/bg-slate-800 text-slate-300 hover:bg-slate-700/g, '').trim() + ' bg-sky-500 text-slate-950 shadow-sm';
+                } else {
+                    btn.className = btn.className.replace(/bg-sky-500 text-slate-950 shadow-sm/g, '').trim() + ' bg-slate-800 text-slate-300 hover:bg-slate-700';
+                }
+            });
+
+            // 各視点のカメラ位置と上方向ベクトルを設定（全体が余裕を持って収まる距離）
+            if (viewType === 'default') {
+                targetCameraPos.copy(DEFAULT_CAMERA_POS);
+                targetCameraUp.set(0, 1, 0);
+                targetLookAt.copy(DEFAULT_LOOK_AT);
+            } else if (viewType === 'xy') {
+                // xy平面：x軸右(+X)、y軸上(-Z)、視線はz軸正方向(+Y)から
+                targetCameraPos.set(0, 26, 0.001);
+                targetCameraUp.set(0, 0, -1);
+                targetLookAt.set(0, 0, -0.8);
+            } else if (viewType === 'yz') {
+                // yz平面：y軸右(-Z)、z軸上(+Y)、視線はx軸正方向(+X)から
+                targetCameraPos.set(26, 1.0, 0);
+                targetCameraUp.set(0, 1, 0);
+                targetLookAt.set(0, 1.0, 0);
+            } else if (viewType === 'zx') {
+                // zx平面：z軸右(+Y)、x軸上(+X)、視線はy軸正方向(-Z)から
+                targetCameraPos.set(0, 0, -26);
+                targetCameraUp.set(1, 0, 0);
+                targetLookAt.set(0.8, 0, 0);
+            }
+
+            isAnimatingCamera = true;
+            updateScenePoints();
+        }
+
+        function onWindowResize() {
+            if (!camera || !renderer) return;
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (isAnimatingCamera) {
+                camera.position.lerp(targetCameraPos, 0.12);
+                camera.up.lerp(targetCameraUp, 0.12).normalize();
+                controls.target.lerp(targetLookAt, 0.12);
+
+                if (
+                    camera.position.distanceTo(targetCameraPos) < 0.05 &&
+                    controls.target.distanceTo(targetLookAt) < 0.05
+                ) {
+                    camera.position.copy(targetCameraPos);
+                    camera.up.copy(targetCameraUp);
+                    controls.target.copy(targetLookAt);
+                    isAnimatingCamera = false;
+                }
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        // 起動
+        init();
+        animate();
+    </script>
+</body>
+</html>
