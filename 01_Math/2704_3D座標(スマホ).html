@@ -423,7 +423,7 @@
             highlightedPlanes.forEach(plane => addPlaneHighlight(dynamicGroup, plane, 0xc084fc));
         }
 
-        // 点 P の空間位置が直感的に分かるよう各面・各軸への黄色い薄い破線ガイドを描画
+        // 点 P の空間位置が直感的に分かるよう各面・各軸への黄色い破線ガイド（少し太め・視認性向上版）を描画
         function addPointLocationGuides(group, p) {
             const p3d = mathToThree(p.x, p.y, p.z);
             const pxy = mathToThree(p.x, p.y, 0);
@@ -440,20 +440,36 @@
                 [pzx, ax],  [pzx, az]
             ];
 
-            const guideMat = new THREE.LineDashedMaterial({
+            // WebGL標準のLineは環境によって太さが1px固定になるため、細い円柱セグメントの破線で確実に少し太く描画
+            const dashMat = new THREE.MeshBasicMaterial({
                 color: 0xfde047,
-                dashSize: 0.2,
-                gapSize: 0.18,
                 transparent: true,
-                opacity: 0.28
+                opacity: 0.55
             });
+            const dashLength = 0.22;
+            const gapLength = 0.16;
+            const radius = 0.016;
+            const upVec = new THREE.Vector3(0, 1, 0);
 
             segments.forEach(([start, end]) => {
-                if (start.distanceToSquared(end) < 0.0001) return;
-                const geo = new THREE.BufferGeometry().setFromPoints([start, end]);
-                const line = new THREE.Line(geo, guideMat);
-                line.computeLineDistances();
-                group.add(line);
+                const totalDist = start.distanceTo(end);
+                if (totalDist < 0.01) return;
+
+                const dir = new THREE.Vector3().subVectors(end, start).normalize();
+                const quat = new THREE.Quaternion().setFromUnitVectors(upVec, dir);
+
+                let currentDist = 0;
+                while (currentDist < totalDist) {
+                    const segLen = Math.min(dashLength, totalDist - currentDist);
+                    if (segLen > 0.02) {
+                        const cylGeo = new THREE.CylinderGeometry(radius, radius, segLen, 6);
+                        const dashMesh = new THREE.Mesh(cylGeo, dashMat);
+                        dashMesh.position.copy(start).addScaledVector(dir, currentDist + segLen * 0.5);
+                        dashMesh.quaternion.copy(quat);
+                        group.add(dashMesh);
+                    }
+                    currentDist += dashLength + gapLength;
+                }
             });
         }
 
