@@ -1,0 +1,1281 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ケッペンの気候区分｜雨温図・ハイサーグラフ比較＆判定シミュレーター</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            background-color: #f8fafc;
+            color: #1e293b;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* 画像再現用の白縁取りテキスト */
+        .climate-label-outline {
+            paint-order: stroke fill;
+            -webkit-text-stroke: 3.5px #ffffff;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+        }
+        /* カードのホバー＆選択アニメーション */
+        .climate-card {
+            transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, opacity 0.2s ease, border-color 0.2s ease;
+        }
+        .climate-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px -4px rgba(15, 23, 42, 0.14);
+        }
+        /* 判定フィルターで非該当となったカードの控えめ表示 */
+        .card-dimmed {
+            opacity: 0.36;
+            filter: grayscale(35%);
+        }
+        .card-matched {
+            ring-width: 3px;
+            box-shadow: 0 0 0 3px #f59e0b, 0 10px 15px -3px rgba(245, 158, 11, 0.25);
+            transform: translateY(-2px);
+        }
+        /* カスタムスクロールバー */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- コンパクトな上部コントロールヘッダー -->
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
+        <div class="max-w-7xl mx-auto px-2.5 sm:px-4 py-2">
+            <!-- 上段：タイトル＆グラフ形式切替ボタン -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                <div class="flex items-center gap-2">
+                    <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-rose-500 via-emerald-500 to-indigo-600 flex items-center justify-center text-white font-black text-xs shadow-sm">
+                        K
+                    </div>
+                    <div>
+                        <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-slate-800 leading-tight">
+                            ケッペンの気候区分 13区分比較
+                        </h1>
+                        <p class="text-[10px] sm:text-xs text-slate-500 hidden sm:block">
+                            カードをクリックで代表都市データと判定ステップを拡大表示
+                        </p>
+                    </div>
+                </div>
+
+                <!-- グラフ表示切替セグメントボタン（雨温図 ⇔ ハイサーグラフ） -->
+                <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                    <button id="btn-mode-climograph" type="button"
+                        class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 bg-white text-slate-900 shadow-sm">
+                        <span class="inline-block w-2 h-2 rounded-full bg-rose-500"></span>
+                        雨温図
+                    </button>
+                    <button id="btn-mode-hythergraph" type="button"
+                        class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 text-slate-600 hover:text-slate-900">
+                        <span class="inline-block w-2 h-2 rounded-full bg-indigo-500"></span>
+                        ハイサーグラフ
+                    </button>
+                </div>
+            </div>
+
+            <!-- 下段：気候判定基準ライン トグルスイッチ群 -->
+            <div class="pt-2 flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <span class="text-[11px] font-bold text-slate-500 mr-0.5 flex items-center gap-1">
+                    <svg class="w-3.5 h-3.5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+                    </svg>
+                    判定ライン:
+                </span>
+
+                <button type="button" data-rule="t18" class="rule-btn px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-bold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition flex items-center gap-1">
+                    <span class="w-2 h-2 rounded-full bg-red-600"></span>18℃ライン (A)
+                </button>
+                <button type="button" data-rule="t10" class="rule-btn px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-bold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition flex items-center gap-1">
+                    <span class="w-2 h-2 rounded-full bg-purple-600"></span>10℃ライン (E)
+                </button>
+                <button type="button" data-rule="t0" class="rule-btn px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-bold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition flex items-center gap-1">
+                    <span class="w-2 h-2 rounded-full bg-sky-600"></span>0℃ライン (EF/C-D)
+                </button>
+                <button type="button" data-rule="tm3" class="rule-btn px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-bold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition flex items-center gap-1">
+                    <span class="w-2 h-2 rounded-full bg-teal-600"></span>-3℃ライン (C/D)
+                </button>
+                <button type="button" data-rule="p60" class="rule-btn px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-bold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition flex items-center gap-1">
+                    <span class="w-2 h-2 rounded-full bg-blue-600"></span>60mmライン (Af)
+                </button>
+                <button type="button" data-rule="arid" class="rule-btn px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-bold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition flex items-center gap-1">
+                    <span class="w-2 h-2 rounded-full bg-amber-500"></span>乾燥限界 (B)
+                </button>
+                <button id="btn-clear-rules" type="button" class="hidden px-2 py-1 rounded-full text-[11px] font-bold bg-slate-200 text-slate-700 hover:bg-slate-300 transition">
+                    解除
+                </button>
+            </div>
+
+            <!-- アクティブな判定ルールの解説バナー -->
+            <div id="rule-banner" class="hidden mt-2 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <span id="rule-badge" class="px-2 py-0.5 rounded bg-amber-500 text-white font-bold text-[11px]">判定中</span>
+                    <span id="rule-description" class="font-medium"></span>
+                </div>
+                <span id="rule-match-count" class="text-[11px] font-bold text-amber-800"></span>
+            </div>
+        </div>
+    </header>
+
+    <!-- メインコンテンツ：5列×3段グリッド（画像レイアウト再現） -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-2 sm:px-4 py-3 sm:py-4">
+        <!-- スケール・凡例バー -->
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5 px-1 text-[11px] text-slate-600">
+            <div class="flex flex-wrap items-center gap-3">
+                <span class="inline-flex items-center gap-1 font-medium">
+                    <span class="w-3 h-0.5 bg-[#e11d48] inline-block"></span>気温 (共通軸: -40℃〜40℃)
+                </span>
+                <span class="inline-flex items-center gap-1 font-medium">
+                    <span class="w-2.5 h-2.5 bg-[#0ea5e9] inline-block rounded-xs"></span>降水量 (共通軸: 0〜600mm)
+                </span>
+                <span class="inline-flex items-center gap-1 font-medium">
+                    <span class="w-3 h-0.5 bg-slate-400 inline-block"></span>基準グレー線: 0℃ / 100mm
+                </span>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                <span class="px-1.5 py-0.5 rounded bg-[#fadbd8] text-[#c0392b]">A 熱帯</span>
+                <span class="px-1.5 py-0.5 rounded bg-[#fdebd0] text-[#d35400]">B 乾燥帯</span>
+                <span class="px-1.5 py-0.5 rounded bg-[#d5f5e3] text-[#1e8449]">C 温帯</span>
+                <span class="px-1.5 py-0.5 rounded bg-[#d6eaf8] text-[#1f618d]">D 冷帯</span>
+                <span class="px-1.5 py-0.5 rounded bg-[#d2d4f8] text-[#283593]">E 寒帯</span>
+            </div>
+        </div>
+
+        <!-- 13気候カード グリッド（3列×5段：A, B+Cs, C, D, E の順で配置） -->
+        <div id="climate-grid" class="grid grid-cols-3 gap-2 sm:gap-3.5 max-w-4xl mx-auto">
+            <!-- JSで13枚のカードを動的生成 -->
+        </div>
+    </main>
+
+    <!-- 拡大詳細＆判定ロジック解説モーダル -->
+    <div id="detail-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-2 sm:p-4">
+        <div class="bg-white w-full max-w-4xl max-h-[92vh] rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <!-- モーダルヘッダー -->
+            <div id="modal-header" class="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <span id="modal-code" class="text-2xl sm:text-3xl font-black tracking-tight climate-label-outline">Af</span>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h2 id="modal-name" class="text-base sm:text-lg font-extrabold text-slate-900">熱帯雨林気候</h2>
+                            <span id="modal-group-badge" class="text-xs font-bold px-2 py-0.5 rounded-full bg-white/80 text-slate-700 border border-slate-300">熱帯 (A)</span>
+                        </div>
+                        <p id="modal-city" class="text-xs sm:text-sm font-medium text-slate-600">代表都市：シンガポール（北緯1度）</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <!-- モーダル内でも雨温図/ハイサーグラフ切替可能 -->
+                    <button id="modal-toggle-mode" type="button" class="px-2.5 py-1.5 rounded-lg bg-white/90 hover:bg-white text-xs font-bold text-slate-800 border border-slate-300 shadow-xs transition">
+                        ハイサーグラフへ切替
+                    </button>
+                    <button id="modal-close" type="button" class="p-1.5 rounded-lg bg-white/80 hover:bg-white text-slate-600 hover:text-slate-900 border border-slate-300 transition" aria-label="閉じる">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M6 18L18 6M6 6l12 12"></path>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- モーダルボディ -->
+            <div class="p-3 sm:p-5 overflow-y-auto space-y-4">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+                    <!-- 左側：拡大グラフキャンバス -->
+                    <div class="lg:col-span-7 flex flex-col">
+                        <div class="relative w-full aspect-[4/3] rounded-xl border-2 border-slate-400 overflow-hidden shadow-inner" id="modal-canvas-wrapper">
+                            <canvas id="modal-canvas" class="w-full h-full block"></canvas>
+                        </div>
+                        <p class="text-[11px] text-slate-500 mt-1.5 text-center" id="modal-chart-caption">
+                            ※赤線：月平均気温（℃）／青棒：月降水量（mm）／グレー実線：0℃（100mm）基準線
+                        </p>
+                    </div>
+
+                    <!-- 右側：判定ステップ＆特徴解説 -->
+                    <div class="lg:col-span-5 flex flex-col justify-between space-y-3">
+                        <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 space-y-2.5">
+                            <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                                <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                                ケッペン気候判定ロジック（数値検証）
+                            </h3>
+                            <div id="modal-metrics-grid" class="grid grid-cols-2 gap-2 text-xs">
+                                <!-- 数値指標カードがここに入る -->
+                            </div>
+                            <div id="modal-logic-steps" class="space-y-1.5 pt-1 text-xs text-slate-700">
+                                <!-- ステップごとの判定説明 -->
+                            </div>
+                        </div>
+
+                        <div class="bg-blue-50/70 rounded-xl p-3.5 border border-blue-100">
+                            <h3 class="text-xs font-extrabold text-blue-900 mb-1">気候の特色・植生・農業</h3>
+                            <p id="modal-feature" class="text-xs sm:text-sm text-slate-700 leading-relaxed"></p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 下部：12ヶ月データテーブル -->
+                <div class="border border-slate-200 rounded-xl overflow-hidden">
+                    <div class="bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 flex justify-between items-center">
+                        <span>月別平均気温（℃）・月別降水量（mm）データ一覧</span>
+                        <span id="modal-annual-summary" class="text-slate-600"></span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-center text-xs border-collapse" id="modal-data-table">
+                            <!-- JSで1〜12月テーブル生成 -->
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ケッペンの気候区分 13区分データセット
+         * 3列×5段の並び順（上から順にA, B+Cs, C, D, E）:
+         * 1段目 (A - 熱帯): Af, Am, Aw
+         * 2段目 (B - 乾燥帯 + C1つ): BS, BW, Cs
+         * 3段目 (C - 温帯): Cw, Cfa, Cfb (Cab)
+         * 4段目 (D - 冷帯): Df, Dw (+ 3列目空枠でEを5段目へ送る)
+         * 5段目 (E - 寒帯): ET, EF
+         */
+        const CLIMATE_DATA = [
+            // --- 1段目：A（熱帯） ---
+            {
+                id: 'Af',
+                code: 'Af',
+                name: '熱帯雨林気候',
+                group: 'A',
+                groupName: '熱帯 (A)',
+                city: 'シンガポール（シンガポール）',
+                bgColor: '#fadbd8',
+                codeColor: '#d93829',
+                gridOrder: 1,
+                temp: [26.5, 27.0, 27.5, 27.8, 28.0, 27.9, 27.6, 27.5, 27.5, 27.5, 27.0, 26.5],
+                precip: [380, 175, 265, 230, 255, 210, 235, 230, 245, 235, 405, 480],
+                feature: '年中高温多雨で年較差より日較差が大きい。スコールが毎日降り、背の高い常緑広葉樹林（セルバ・ジャングル）が密生。焼畑農業や天然ゴム・アブラヤシのプランテーションが盛ん。'
+            },
+            {
+                id: 'Am',
+                code: 'Am',
+                name: '熱帯モンスーン気候',
+                group: 'A',
+                groupName: '熱帯 (A)',
+                city: 'ヤンゴン（ミャンマー）／コチン型',
+                bgColor: '#fadbd8',
+                codeColor: '#d93829',
+                gridOrder: 2,
+                temp: [25.2, 26.8, 29.0, 30.8, 29.2, 27.4, 26.8, 26.8, 27.2, 27.8, 26.8, 25.2],
+                precip: [12, 10, 15, 45, 295, 540, 585, 525, 395, 210, 62, 15],
+                feature: '短い乾季があるものの、モンスーン（季節風）の影響で雨季に莫大な降水があるため森林が維持される気候。東南アジアやインド西岸に分布し、稲作が極めて盛ん。'
+            },
+            {
+                id: 'Aw',
+                code: 'Aw',
+                name: 'サバナ気候',
+                group: 'A',
+                groupName: '熱帯 (A)',
+                city: 'バンコク（タイ）／ムンバイ型',
+                bgColor: '#fadbd8',
+                codeColor: '#d93829',
+                gridOrder: 3,
+                temp: [26.2, 27.8, 29.2, 30.2, 29.6, 28.8, 28.2, 28.0, 27.8, 27.6, 26.8, 25.8],
+                precip: [10, 22, 35, 72, 215, 155, 165, 195, 335, 235, 52, 8],
+                feature: '熱帯収束帯（赤道低圧帯）に入る夏は雨季、亜熱帯高圧帯に入る冬は明瞭な乾季となる。長草草原（サバナ）に疎林（バオバブなど）が点在する。'
+            },
+
+            // --- 2段目：B（乾燥帯）＋ C（温帯の1つ：Cs） ---
+            {
+                id: 'BS',
+                code: 'BS',
+                name: 'ステップ気候',
+                group: 'B',
+                groupName: '乾燥帯 (B)',
+                city: 'アリススプリングス（オーストラリア・南半球）',
+                bgColor: '#fdebd0',
+                codeColor: '#e67e22',
+                gridOrder: 4,
+                temp: [28.8, 28.0, 25.2, 20.4, 15.6, 12.2, 11.7, 14.3, 18.8, 22.8, 26.0, 28.0],
+                precip: [38, 42, 32, 17, 19, 15, 16, 12, 11, 22, 28, 37],
+                feature: '砂漠（BW）の周縁に分布する半乾燥気候。短い雨季に丈の低い草原（ステップ）が広がり、遊牧や企業的牧畜、小麦の栽培が行われる。南半球の内陸都市のため7月が冬となる。'
+            },
+            {
+                id: 'BW',
+                code: 'BW',
+                name: '砂漠気候',
+                group: 'B',
+                groupName: '乾燥帯 (B)',
+                city: 'カイロ（エジプト）',
+                bgColor: '#fdebd0',
+                codeColor: '#e67e22',
+                gridOrder: 5,
+                temp: [13.8, 15.0, 17.8, 21.5, 25.2, 27.8, 28.5, 28.2, 26.5, 23.5, 19.0, 15.0],
+                precip: [5, 4, 4, 2, 1, 0, 0, 0, 0, 1, 3, 5],
+                feature: '降水量が乾燥限界の半分にも満たず、植物がほとんど生育できない極乾燥気候。日較差が非常に大きく、オアシス農業や外来河川を利用した灌漑農業が営まれる。'
+            },
+            {
+                id: 'Cs',
+                code: 'Cs',
+                name: '地中海性気候',
+                group: 'C',
+                groupName: '温帯 (C)',
+                city: 'アテネ（ギリシャ）',
+                bgColor: '#d5f5e3',
+                codeColor: '#27ae60',
+                gridOrder: 6,
+                temp: [9.5, 10.2, 12.2, 15.8, 20.5, 25.2, 28.0, 27.8, 24.0, 19.2, 14.8, 11.2],
+                precip: [56, 48, 45, 28, 20, 10, 6, 8, 18, 52, 68, 72],
+                feature: '夏は亜熱帯高圧帯に覆われて高温乾燥、冬は偏西風帯に入り温暖湿潤となる夏乾気候。オリーブ・ブドウ・オレンジなどの耐乾性樹木農業（地中海式農業）が特徴。'
+            },
+
+            // --- 3段目：C（温帯） ---
+            {
+                id: 'Cw',
+                code: 'Cw',
+                name: '温暖冬季少雨気候',
+                group: 'C',
+                groupName: '温帯 (C)',
+                city: 'ハノイ／ニューデリー型（アジアモンスーン）',
+                bgColor: '#d5f5e3',
+                codeColor: '#27ae60',
+                gridOrder: 7,
+                temp: [14.2, 17.0, 22.5, 28.2, 32.0, 32.5, 30.5, 29.5, 28.8, 25.5, 20.0, 15.2],
+                precip: [18, 20, 16, 15, 28, 82, 220, 245, 130, 22, 8, 12],
+                feature: '夏は湿潤な季節風で多雨、冬は大陸からの乾燥した季節風で少雨となる冬乾気候。中国南部・インド北部・アフリカ高原などに分布する。'
+            },
+            {
+                id: 'Cfa',
+                code: 'Cfa',
+                name: '温暖湿潤気候',
+                group: 'C',
+                groupName: '温帯 (C)',
+                city: '東京（日本）',
+                bgColor: '#d5f5e3',
+                codeColor: '#27ae60',
+                gridOrder: 8,
+                temp: [5.4, 6.1, 9.4, 14.3, 18.8, 21.9, 25.7, 26.9, 23.3, 18.0, 12.5, 7.7],
+                precip: [56, 65, 115, 125, 145, 168, 155, 168, 225, 205, 96, 58],
+                feature: '年中を通して適度な降水があり、最暖月平均気温が22℃以上と暑くなる。日本・中国中部・アメリカ東部などに分布し、四季の変化が明瞭。'
+            },
+            {
+                id: 'Cfb',
+                code: 'Cfb (Cab)',
+                name: '西岸海洋性気候',
+                group: 'C',
+                groupName: '温帯 (C)',
+                city: 'ロンドン（イギリス）',
+                bgColor: '#d5f5e3',
+                codeColor: '#27ae60',
+                gridOrder: 9,
+                temp: [5.2, 5.5, 7.6, 10.2, 13.5, 16.5, 18.7, 18.4, 15.7, 12.0, 8.2, 5.6],
+                precip: [55, 42, 42, 44, 48, 46, 45, 50, 52, 68, 65, 58],
+                feature: '高緯度でありながら暖流（北大西洋海流）と偏西風の影響で冬でも温暖、夏は涼しく最暖月が22℃未満。年中平均的に雨が降り、混合農業や酪農が盛ん。'
+            },
+
+            // --- 4段目：D（冷帯） ---
+            {
+                id: 'Df',
+                code: 'Df',
+                name: '亜寒帯湿潤気候',
+                group: 'D',
+                groupName: '冷帯・亜寒帯 (D)',
+                city: 'モスクワ（ロシア）',
+                bgColor: '#d6eaf8',
+                codeColor: '#1d83c6',
+                gridOrder: 10,
+                temp: [-8.5, -7.8, -2.2, 5.8, 12.8, 16.8, 18.8, 16.8, 11.2, 4.8, -1.8, -6.2],
+                precip: [42, 36, 34, 42, 52, 75, 88, 78, 65, 58, 52, 48],
+                feature: '冬の寒さが厳しく最寒月平均気温が-3℃未満となるが、夏は10℃以上に昇温するため針葉樹林（タイガ）が広く分布する。年較差が非常に大きい大陸性気候。'
+            },
+            {
+                id: 'Dw',
+                code: 'Dw',
+                name: '亜寒帯冬季少雨気候',
+                group: 'D',
+                groupName: '冷帯・亜寒帯 (D)',
+                city: 'イルクーツク／ハルビン（シベリア東部・中国東北部）',
+                bgColor: '#d6eaf8',
+                codeColor: '#1d83c6',
+                gridOrder: 11,
+                temp: [-19.5, -15.8, -6.5, 3.2, 11.2, 16.8, 19.2, 16.5, 9.8, 1.5, -9.5, -17.2],
+                precip: [12, 9, 10, 18, 32, 62, 112, 95, 45, 22, 15, 14],
+                feature: '世界でも最も気温の年較差が大きい地域の一つ。冬はシベリア高気圧に覆われて極寒・極少雨となり、夏に集中して降水が見られる。'
+            },
+
+            // --- 5段目：E（寒帯） ---
+            {
+                id: 'ET',
+                code: 'ET',
+                name: 'ツンドラ気候',
+                group: 'E',
+                groupName: '寒帯 (E)',
+                city: 'バロー／ウトキアグヴィク（アラスカ）',
+                bgColor: '#d2d4f8',
+                codeColor: '#2538a8',
+                gridOrder: 12,
+                temp: [-25.2, -26.5, -24.8, -17.5, -6.8, 1.5, 4.7, 3.8, -0.5, -9.2, -18.5, -23.5],
+                precip: [12, 11, 10, 10, 12, 16, 26, 28, 22, 18, 14, 12],
+                feature: '最暖月平均気温が0℃以上10℃未満のため樹木は育たず、短い夏に永久凍土の表面が融けてコケ類・地衣類（ツンドラ）が繁茂する。トナカイの遊牧などが行われる。'
+            },
+            {
+                id: 'EF',
+                code: 'EF',
+                name: '氷雪気候',
+                group: 'E',
+                groupName: '寒帯 (E)',
+                city: '昭和基地（南極・南半球）／ボストーク基地周辺',
+                bgColor: '#d2d4f8',
+                codeColor: '#2538a8',
+                gridOrder: 13,
+                temp: [-1.2, -3.5, -7.8, -11.5, -14.2, -16.0, -17.8, -18.5, -17.2, -13.2, -6.5, -1.8],
+                precip: [22, 25, 35, 38, 42, 48, 52, 45, 40, 32, 24, 20],
+                feature: 'すべての月の平均気温が0℃未満であり、一年中氷と雪に覆われ植物は生育しない。南極大陸やグリーンランド内陸部に分布する。'
+            }
+        ];
+
+        // 共通スケール定数（全カードで縦軸を完全統一し比較可能にする）
+        const SCALE = {
+            tempMin: -40,
+            tempMax: 40,
+            precipMin: 0,
+            precipMax: 600
+        };
+
+        // アプリケーション状態
+        const state = {
+            chartMode: 'climograph', // 'climograph' | 'hythergraph'
+            activeRule: null,        // null | 't18' | 't10' | 't0' | 'tm3' | 'p60' | 'arid'
+            selectedClimateId: null  // モーダル表示中の気候ID
+        };
+
+        /**
+         * 月別データからケッペン気候判定に必要な統計指標を計算する
+         */
+        function analyzeClimate(climate) {
+            const temps = climate.temp;
+            const precips = climate.precip;
+
+            const tMax = Math.max(...temps);
+            const tMin = Math.min(...temps);
+            const tMaxMonth = temps.indexOf(tMax) + 1;
+            const tMinMonth = temps.indexOf(tMin) + 1;
+            const tAvg = temps.reduce((a, b) => a + b, 0) / 12;
+
+            const pMax = Math.max(...precips);
+            const pMin = Math.min(...precips);
+            const pMinMonth = precips.indexOf(pMin) + 1;
+            const pTotal = precips.reduce((a, b) => a + b, 0);
+
+            // 夏半年（暖候期6ヶ月）と冬半年（寒候期6ヶ月）の降水量比率から乾燥限界 r を算出
+            // 北半球(4〜9月が夏) / 南半球(10〜3月が夏) を最暖月で自動判定
+            const isNorthern = (tMaxMonth >= 5 && tMaxMonth <= 9);
+            const summerIndices = isNorthern ? [3, 4, 5, 6, 7, 8] : [9, 10, 11, 0, 1, 2];
+            const winterIndices = isNorthern ? [9, 10, 11, 0, 1, 2] : [3, 4, 5, 6, 7, 8];
+
+            const pSummer = summerIndices.reduce((acc, idx) => acc + precips[idx], 0);
+            const pWinter = winterIndices.reduce((acc, idx) => acc + precips[idx], 0);
+
+            let rainPattern = '年中均等 (f)';
+            let aridThreshold = 20 * tAvg + 140; // 年中均等: r = 20t + 140
+            if (pSummer >= pTotal * 0.7) {
+                rainPattern = '夏雨型 (w)';
+                aridThreshold = 20 * tAvg + 280; // 夏に集中: r = 20t + 280
+            } else if (pWinter >= pTotal * 0.7) {
+                rainPattern = '冬雨型 (s)';
+                aridThreshold = 20 * tAvg;       // 冬に集中: r = 20t
+            }
+
+            const isArid = pTotal < aridThreshold;
+            const isDesert = pTotal < aridThreshold / 2;
+
+            return {
+                tMax: Number(tMax.toFixed(1)),
+                tMin: Number(tMin.toFixed(1)),
+                tMaxMonth,
+                tMinMonth,
+                tAvg: Number(tAvg.toFixed(1)),
+                pMax,
+                pMin,
+                pMinMonth,
+                pTotal: Math.round(pTotal),
+                rainPattern,
+                aridThreshold: Math.round(aridThreshold),
+                isArid,
+                isDesert
+            };
+        }
+
+        // 全気候に事前計算済みメトリクスを付与
+        CLIMATE_DATA.forEach(c => {
+            c.stats = analyzeClimate(c);
+        });
+
+        /**
+         * 判定ルール定義（ボタン連動）
+         */
+        const RULES = {
+            t18: {
+                label: '18℃ライン（熱帯A境界）',
+                color: '#dc2626',
+                description: '最寒月平均気温が18℃以上（かつ乾燥帯でない）なら熱帯（A）に分類されます。',
+                check: (c) => !c.stats.isArid && c.stats.tMin >= 18.0,
+                badgeText: (c) => `最寒月 ${c.stats.tMin}℃ ${c.stats.tMin >= 18 ? '≧ 18℃ (熱帯A)' : '< 18℃'}`
+            },
+            t10: {
+                label: '10℃ライン（寒帯E境界）',
+                color: '#9333ea',
+                description: '最暖月平均気温が10℃未満だと樹木が育たない寒帯（E：ET・EF）になります。',
+                check: (c) => c.stats.tMax < 10.0,
+                badgeText: (c) => `最暖月 ${c.stats.tMax}℃ ${c.stats.tMax < 10 ? '< 10℃ (寒帯E)' : '≧ 10℃'}`
+            },
+            t0: {
+                label: '0℃ライン（EF境界 / C-D基準）',
+                color: '#0284c7',
+                description: '最暖月0℃未満で氷雪気候（EF）。また日本の高校地理等では最寒月0℃（厳密には-3℃）を温帯Cと冷帯Dの目安にも用います。',
+                check: (c) => c.stats.tMax < 0.0 || (c.group === 'C' || c.group === 'D'),
+                badgeText: (c) => c.stats.tMax < 0 ? `最暖月 ${c.stats.tMax}℃ < 0℃ (EF)` : `最寒月 ${c.stats.tMin}℃`
+            },
+            tm3: {
+                label: '-3℃ライン（温帯C / 冷帯D境界）',
+                color: '#0d9488',
+                description: '最暖月10℃以上かつ乾燥帯でない場合、最寒月 -3℃以上で温帯（C）、-3℃未満で冷帯（D）に分かれます。',
+                check: (c) => !c.stats.isArid && c.stats.tMax >= 10 && c.stats.tMin < 18,
+                badgeText: (c) => `最寒月 ${c.stats.tMin}℃ ${c.stats.tMin >= -3 ? '≧ -3℃ (温帯C)' : '< -3℃ (冷帯D)'}`
+            },
+            p60: {
+                label: '60mmライン（熱帯Af境界）',
+                color: '#2563eb',
+                description: '熱帯（A）の中で、最少月降水量が60mm以上であれば熱帯雨林気候（Af）となります。',
+                check: (c) => c.group === 'A' && c.stats.pMin >= 60,
+                badgeText: (c) => `最少月 ${c.stats.pMin}mm ${c.stats.pMin >= 60 ? '≧ 60mm (Af)' : '< 60mm'}`
+            },
+            arid: {
+                label: '乾燥限界チェック（乾燥帯B）',
+                color: '#d97706',
+                description: '年降水量が乾燥限界 r（年平均気温と降水季節で算出）を下回ると乾燥帯（BS・BW）になります。',
+                check: (c) => c.stats.isArid,
+                badgeText: (c) => `年降水量 ${c.stats.pTotal}mm ${c.stats.isArid ? `< 限界${c.stats.aridThreshold}mm (${c.id})` : `≧ 限界${c.stats.aridThreshold}mm`}`
+            }
+        };
+
+        /**
+         * 座標変換ヘルパー（雨温図用・ハイサーグラフ用）
+         */
+        function tempToY(temp, plotTop, plotHeight) {
+            const ratio = (temp - SCALE.tempMin) / (SCALE.tempMax - SCALE.tempMin);
+            return plotTop + plotHeight * (1 - ratio);
+        }
+
+        function precipToY(precip, plotTop, plotHeight) {
+            const clamped = Math.min(precip, SCALE.precipMax);
+            const ratio = (clamped - SCALE.precipMin) / (SCALE.precipMax - SCALE.precipMin);
+            return plotTop + plotHeight * (1 - ratio);
+        }
+
+        function precipToX(precip, plotLeft, plotWidth) {
+            const clamped = Math.min(precip, SCALE.precipMax);
+            const ratio = (clamped - SCALE.precipMin) / (SCALE.precipMax - SCALE.precipMin);
+            return plotLeft + plotWidth * ratio;
+        }
+
+        /**
+         * 1つの気候データを指定されたCanvasに描画する（ミニカード・拡大モーダル共通）
+         */
+        window.drawClimateChart = function drawClimateChart(canvas, climate, options = {}) {
+            if (!canvas || !climate) return;
+            const { isModal = false } = options;
+            const dpr = window.devicePixelRatio || 1;
+            const rect = canvas.getBoundingClientRect();
+            if (rect.width === 0 || rect.height === 0) return;
+
+            canvas.width = Math.round(rect.width * dpr);
+            canvas.height = Math.round(rect.height * dpr);
+
+            const ctx = canvas.getContext('2d');
+            ctx.scale(dpr, dpr);
+
+            const w = rect.width;
+            const h = rect.height;
+
+            // 背景塗りつぶし
+            ctx.fillStyle = climate.bgColor;
+            ctx.fillRect(0, 0, w, h);
+
+            // プロット領域の余白設定
+            const padLeft = isModal ? 42 : 4;
+            const padRight = isModal ? 44 : 4;
+            const padTop = isModal ? 26 : 6;
+            const padBottom = isModal ? 30 : 4;
+            const plotW = w - padLeft - padRight;
+            const plotH = h - padTop - padBottom;
+
+            if (state.chartMode === 'climograph') {
+                drawClimograph(ctx, climate, { w, h, padLeft, padRight, padTop, padBottom, plotW, plotH, isModal });
+            } else {
+                drawHythergraph(ctx, climate, { w, h, padLeft, padRight, padTop, padBottom, plotW, plotH, isModal });
+            }
+        };
+
+        /**
+         * 雨温図の描画（画像と同じビジュアルデザイン + 判定ラインオーバーレイ）
+         */
+        function drawClimograph(ctx, climate, dims) {
+            const { padLeft, padTop, plotW, plotH, isModal } = dims;
+
+            // 1. 背景の破線グリッド（10℃刻み）
+            ctx.save();
+            ctx.strokeStyle = 'rgba(100, 116, 139, 0.22)';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([2, 3]);
+            for (let t = -30; t <= 30; t += 10) {
+                if (t === 0) continue; // 0℃は実線で描く
+                const y = tempToY(t, padTop, plotH);
+                ctx.beginPath();
+                ctx.moveTo(padLeft, y);
+                ctx.lineTo(padLeft + plotW, y);
+                ctx.stroke();
+            }
+            ctx.restore();
+
+            // 2. 画像にある共通基準グレー実線（0℃ / 100mmライン）
+            const yZero = tempToY(0, padTop, plotH);
+            ctx.save();
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = isModal ? 1.5 : 1.2;
+            ctx.beginPath();
+            ctx.moveTo(padLeft, yZero);
+            ctx.lineTo(padLeft + plotW, yZero);
+            ctx.stroke();
+            ctx.restore();
+
+            // 3. 12ヶ月分の降水量棒グラフ（画像と同じ鮮やかなスカイブルー）
+            const colW = plotW / 12;
+            const barGap = isModal ? 4 : 1.5;
+            const barW = Math.max(2, colW - barGap);
+            const bottomY = padTop + plotH;
+
+            for (let i = 0; i < 12; i++) {
+                const p = climate.precip[i];
+                const barTopY = precipToY(p, padTop, plotH);
+                const barH = Math.max(1, bottomY - barTopY);
+                const x = padLeft + i * colW + barGap / 2;
+
+                ctx.fillStyle = '#1da1f2';
+                ctx.fillRect(x, barTopY, barW, barH);
+            }
+
+            // 4. 12ヶ月分の気温折れ線グラフ（画像と同じ鮮やかな赤線）
+            ctx.save();
+            ctx.strokeStyle = '#dc2626';
+            ctx.lineWidth = isModal ? 3.2 : 2.2;
+            ctx.lineJoin = 'round';
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            for (let i = 0; i < 12; i++) {
+                const t = climate.temp[i];
+                const cx = padLeft + (i + 0.5) * colW;
+                const cy = tempToY(t, padTop, plotH);
+                if (i === 0) ctx.moveTo(cx, cy);
+                else ctx.lineTo(cx, cy);
+            }
+            ctx.stroke();
+
+            // モーダル表示時は気温ドットも描画
+            if (isModal) {
+                for (let i = 0; i < 12; i++) {
+                    const cx = padLeft + (i + 0.5) * colW;
+                    const cy = tempToY(climate.temp[i], padTop, plotH);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, 3.5, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = '#dc2626';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                }
+            }
+            ctx.restore();
+
+            // 5. 判定基準ラインのオーバーレイ描画
+            drawRuleOverlayClimograph(ctx, climate, dims);
+
+            // 6. モーダル時は左右の目盛りと月ラベルを描画
+            if (isModal) {
+                drawModalAxesClimograph(ctx, dims);
+            }
+        }
+
+        /**
+         * 雨温図上の判定基準ラインオーバーレイ
+         */
+        function drawRuleOverlayClimograph(ctx, climate, dims) {
+            const ruleKey = state.activeRule;
+            if (!ruleKey) return;
+
+            const { padLeft, padTop, plotW, plotH, isModal } = dims;
+            const rule = RULES[ruleKey];
+
+            ctx.save();
+            ctx.strokeStyle = rule.color;
+            ctx.fillStyle = rule.color;
+            ctx.lineWidth = isModal ? 2.4 : 1.8;
+
+            if (ruleKey === 't18' || ruleKey === 't10' || ruleKey === 't0' || ruleKey === 'tm3') {
+                const targetTemp = ruleKey === 't18' ? 18 : ruleKey === 't10' ? 10 : ruleKey === 't0' ? 0 : -3;
+                const y = tempToY(targetTemp, padTop, plotH);
+
+                // 該当領域の薄色ハイライト
+                if (ruleKey === 't18') {
+                    ctx.fillStyle = 'rgba(220, 38, 38, 0.10)';
+                    ctx.fillRect(padLeft, padTop, plotW, y - padTop);
+                } else if (ruleKey === 't10') {
+                    ctx.fillStyle = 'rgba(147, 51, 234, 0.10)';
+                    ctx.fillRect(padLeft, y, plotW, (padTop + plotH) - y);
+                }
+
+                ctx.setLineDash([5, 3]);
+                ctx.beginPath();
+                ctx.moveTo(padLeft, y);
+                ctx.lineTo(padLeft + plotW, y);
+                ctx.stroke();
+
+                // ラインラベル
+                ctx.setLineDash([]);
+                ctx.font = `bold ${isModal ? 12 : 10}px Inter, sans-serif`;
+                ctx.fillStyle = rule.color;
+                ctx.fillText(`${targetTemp}℃`, padLeft + 4, y - 3);
+            } else if (ruleKey === 'p60') {
+                const y = precipToY(60, padTop, plotH);
+                ctx.setLineDash([5, 3]);
+                ctx.beginPath();
+                ctx.moveTo(padLeft, y);
+                ctx.lineTo(padLeft + plotW, y);
+                ctx.stroke();
+
+                ctx.setLineDash([]);
+                ctx.font = `bold ${isModal ? 12 : 10}px Inter, sans-serif`;
+                ctx.fillStyle = rule.color;
+                ctx.fillText('60mm', padLeft + 4, y - 3);
+            } else if (ruleKey === 'arid') {
+                // 乾燥限界ライン（年平均降水量の目安 = r / 12）
+                const monthlyThreshold = climate.stats.aridThreshold / 12;
+                const y = precipToY(monthlyThreshold, padTop, plotH);
+                ctx.setLineDash([4, 3]);
+                ctx.beginPath();
+                ctx.moveTo(padLeft, y);
+                ctx.lineTo(padLeft + plotW, y);
+                ctx.stroke();
+
+                ctx.setLineDash([]);
+                ctx.font = `bold ${isModal ? 11 : 9.5}px Inter, sans-serif`;
+                ctx.fillStyle = rule.color;
+                ctx.fillText(`乾燥限界目安`, padLeft + 4, Math.max(padTop + 12, y - 3));
+            }
+            ctx.restore();
+        }
+
+        /**
+         * モーダル雨温図の目盛り軸ラベル
+         */
+        function drawModalAxesClimograph(ctx, dims) {
+            const { w, padLeft, padRight, padTop, plotW, plotH } = dims;
+            ctx.save();
+            ctx.font = 'bold 11px Inter, sans-serif';
+
+            // 左軸：気温 (-40℃〜40℃)
+            ctx.fillStyle = '#be123c';
+            ctx.textAlign = 'right';
+            for (let t = -40; t <= 40; t += 20) {
+                const y = tempToY(t, padTop, plotH);
+                ctx.fillText(`${t}℃`, padLeft - 6, y + 4);
+            }
+
+            // 右軸：降水量 (0〜600mm)
+            ctx.fillStyle = '#0369a1';
+            ctx.textAlign = 'left';
+            for (let p = 0; p <= 600; p += 150) {
+                const y = precipToY(p, padTop, plotH);
+                ctx.fillText(`${p}mm`, w - padRight + 6, y + 4);
+            }
+
+            // 下軸：1〜12月
+            ctx.fillStyle = '#334155';
+            ctx.textAlign = 'center';
+            const colW = plotW / 12;
+            for (let i = 0; i < 12; i++) {
+                const cx = padLeft + (i + 0.5) * colW;
+                ctx.fillText(`${i + 1}月`, cx, padTop + plotH + 18);
+            }
+            ctx.restore();
+        }
+
+        /**
+         * ハイサーグラフの描画（横軸：降水量 0〜600mm、縦軸：気温 -40℃〜40℃の12ヶ月ループ）
+         */
+        function drawHythergraph(ctx, climate, dims) {
+            const { w, h, padLeft, padRight, padTop, padBottom, plotW, plotH, isModal } = dims;
+            // ミニカードでも軸が見やすいように余白調整
+            const hLeft = isModal ? padLeft : 14;
+            const hRight = isModal ? padRight : 10;
+            const hTop = isModal ? padTop : 12;
+            const hBottom = isModal ? padBottom : 14;
+            const hw = w - hLeft - hRight;
+            const hh = h - hTop - hBottom;
+
+            // 1. グリッド線（気温10℃刻み・降水量100mm刻み）
+            ctx.save();
+            ctx.strokeStyle = 'rgba(100, 116, 139, 0.22)';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([2, 2]);
+            for (let t = -30; t <= 30; t += 10) {
+                const y = tempToY(t, hTop, hh);
+                ctx.beginPath();
+                ctx.moveTo(hLeft, y);
+                ctx.lineTo(hLeft + hw, y);
+                ctx.stroke();
+            }
+            for (let p = 100; p <= 500; p += 100) {
+                const x = precipToX(p, hLeft, hw);
+                ctx.beginPath();
+                ctx.moveTo(x, hTop);
+                ctx.lineTo(x, hTop + hh);
+                ctx.stroke();
+            }
+            ctx.restore();
+
+            // 0℃基準線（実線）
+            const yZero = tempToY(0, hTop, hh);
+            ctx.save();
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(hLeft, yZero);
+            ctx.lineTo(hLeft + hw, yZero);
+            ctx.stroke();
+            ctx.restore();
+
+            // 2. 判定ラインオーバーレイ（ハイサーグラフ版）
+            drawRuleOverlayHythergraph(ctx, climate, { hLeft, hTop, hw, hh, isModal });
+
+            // 3. 12ヶ月を結ぶ閉曲線ポリゴン（薄色塗り＋太線）
+            const points = [];
+            for (let i = 0; i < 12; i++) {
+                points.push({
+                    x: precipToX(climate.precip[i], hLeft, hw),
+                    y: tempToY(climate.temp[i], hTop, hh),
+                    month: i + 1
+                });
+            }
+
+            ctx.save();
+            ctx.beginPath();
+            points.forEach((pt, idx) => {
+                if (idx === 0) ctx.moveTo(pt.x, pt.y);
+                else ctx.lineTo(pt.x, pt.y);
+            });
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(225, 29, 72, 0.12)';
+            ctx.fill();
+
+            ctx.strokeStyle = '#e11d48';
+            ctx.lineWidth = isModal ? 2.8 : 2.0;
+            ctx.lineJoin = 'round';
+            ctx.stroke();
+            ctx.restore();
+
+            // 4. 各月の頂点マーカーと月番号（1, 4, 7, 10月など）
+            points.forEach((pt) => {
+                const isKeyMonth = isModal || [1, 4, 7, 10].includes(pt.month);
+                ctx.save();
+                ctx.fillStyle = pt.month === 1 ? '#1d4ed8' : (pt.month === 7 ? '#dc2626' : '#ffffff');
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, isModal ? 4 : (isKeyMonth ? 2.5 : 1.6), 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#be123c';
+                ctx.lineWidth = 1.3;
+                ctx.stroke();
+
+                if (isKeyMonth) {
+                    ctx.font = `bold ${isModal ? 11 : 9}px Inter, sans-serif`;
+                    ctx.fillStyle = pt.month === 1 ? '#1e3a8a' : (pt.month === 7 ? '#991b1b' : '#1e293b');
+                    ctx.fillText(`${pt.month}`, pt.x + 4, pt.y - 3);
+                }
+                ctx.restore();
+            });
+
+            // 5. モーダル時の軸ラベル
+            if (isModal) {
+                ctx.save();
+                ctx.font = 'bold 11px Inter, sans-serif';
+                ctx.fillStyle = '#be123c';
+                ctx.textAlign = 'right';
+                for (let t = -40; t <= 40; t += 20) {
+                    const y = tempToY(t, hTop, hh);
+                    ctx.fillText(`${t}℃`, hLeft - 6, y + 4);
+                }
+                ctx.fillStyle = '#0369a1';
+                ctx.textAlign = 'center';
+                for (let p = 0; p <= 600; p += 150) {
+                    const x = precipToX(p, hLeft, hw);
+                    ctx.fillText(`${p}mm`, x, hTop + hh + 18);
+                }
+                ctx.restore();
+            }
+        }
+
+        /**
+         * ハイサーグラフ上の判定基準ラインオーバーレイ
+         */
+        function drawRuleOverlayHythergraph(ctx, climate, dims) {
+            const ruleKey = state.activeRule;
+            if (!ruleKey) return;
+
+            const { hLeft, hTop, hw, hh, isModal } = dims;
+            const rule = RULES[ruleKey];
+
+            ctx.save();
+            ctx.strokeStyle = rule.color;
+            ctx.fillStyle = rule.color;
+            ctx.lineWidth = isModal ? 2.4 : 1.8;
+
+            if (ruleKey === 't18' || ruleKey === 't10' || ruleKey === 't0' || ruleKey === 'tm3') {
+                const targetTemp = ruleKey === 't18' ? 18 : ruleKey === 't10' ? 10 : ruleKey === 't0' ? 0 : -3;
+                const y = tempToY(targetTemp, hTop, hh);
+                ctx.setLineDash([5, 3]);
+                ctx.beginPath();
+                ctx.moveTo(hLeft, y);
+                ctx.lineTo(hLeft + hw, y);
+                ctx.stroke();
+
+                ctx.setLineDash([]);
+                ctx.font = `bold ${isModal ? 11 : 9.5}px Inter, sans-serif`;
+                ctx.fillText(`${targetTemp}℃`, hLeft + 3, y - 3);
+            } else if (ruleKey === 'p60' || ruleKey === 'arid') {
+                // ハイサーグラフでは降水量は横軸なので垂直線になる！
+                const targetP = ruleKey === 'p60' ? 60 : (climate.stats.aridThreshold / 12);
+                const x = precipToX(targetP, hLeft, hw);
+                ctx.setLineDash([5, 3]);
+                ctx.beginPath();
+                ctx.moveTo(x, hTop);
+                ctx.lineTo(x, hTop + hh);
+                ctx.stroke();
+
+                ctx.setLineDash([]);
+                ctx.font = `bold ${isModal ? 11 : 9.5}px Inter, sans-serif`;
+                ctx.fillText(ruleKey === 'p60' ? '60mm' : '乾燥限界', x + 3, hTop + 11);
+            }
+            ctx.restore();
+        }
+
+        /**
+         * 13個のグリッドカードをDOMに構築
+         */
+        function buildGridCards() {
+            const grid = document.getElementById('climate-grid');
+            grid.innerHTML = '';
+
+            CLIMATE_DATA.forEach((climate) => {
+                const card = document.createElement('button');
+                card.type = 'button';
+                card.id = `card-${climate.id}`;
+                card.className = 'climate-card relative w-full text-left rounded-md border-[1.5px] border-slate-600/80 overflow-hidden shadow-xs focus:outline-none focus:ring-2 focus:ring-indigo-500';
+                card.style.backgroundColor = climate.bgColor;
+                card.setAttribute('aria-label', `${climate.code} ${climate.name} の詳細を表示`);
+
+                card.innerHTML = `
+                    <div class="relative w-full aspect-[4/4.3] select-none">
+                        <canvas id="canvas-${climate.id}" class="w-full h-full block"></canvas>
+
+                        <!-- 右上の気候記号（画像と同じ白縁取りスタイル） -->
+                        <span class="absolute top-1.5 right-2 text-2xl sm:text-[28px] font-black tracking-tight leading-none pointer-events-none climate-label-outline"
+                              style="color: ${climate.codeColor};">
+                            ${climate.code}
+                        </span>
+
+                        <!-- 左上の気候名称サブバッジ -->
+                        <span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-white/75 backdrop-blur-[1px] text-[10px] font-bold text-slate-800 pointer-events-none shadow-2xs">
+                            ${climate.name}
+                        </span>
+
+                        <!-- 判定ルール有効時の数値根拠バッジ -->
+                        <div id="badge-${climate.id}" class="hidden absolute bottom-1.5 left-1.5 right-1.5 px-1.5 py-0.5 rounded bg-slate-900/85 text-white text-[10px] font-bold text-center truncate pointer-events-none">
+                        </div>
+                    </div>
+                `;
+
+                card.addEventListener('click', () => openDetailModal(climate.id));
+                grid.appendChild(card);
+
+                // 4段目（D）のDwの後に3列目の空スペーサーを挿入し、5段目（E）を次の行の左端から開始させる
+                if (climate.id === 'Dw') {
+                    const spacer = document.createElement('div');
+                    spacer.className = 'w-full aspect-[4/4.3] pointer-events-none select-none';
+                    spacer.setAttribute('aria-hidden', 'true');
+                    grid.appendChild(spacer);
+                }
+            });
+        }
+
+        /**
+         * 全グラフの再描画および判定ルールハイライト更新
+         */
+        function renderAll() {
+            const ruleKey = state.activeRule;
+            const rule = ruleKey ? RULES[ruleKey] : null;
+            let matchCount = 0;
+
+            CLIMATE_DATA.forEach((climate) => {
+                const canvas = document.getElementById(`canvas-${climate.id}`);
+                const card = document.getElementById(`card-${climate.id}`);
+                const badge = document.getElementById(`badge-${climate.id}`);
+
+                if (canvas) {
+                    drawClimateChart(canvas, climate, { isModal: false });
+                }
+
+                if (card && badge) {
+                    if (!rule) {
+                        card.classList.remove('card-dimmed', 'card-matched');
+                        badge.classList.add('hidden');
+                    } else {
+                        const matched = rule.check(climate);
+                        if (matched) matchCount++;
+                        card.classList.toggle('card-matched', matched);
+                        card.classList.toggle('card-dimmed', !matched);
+
+                        badge.textContent = rule.badgeText(climate);
+                        badge.classList.remove('hidden');
+                        badge.style.backgroundColor = matched ? rule.color : 'rgba(30, 41, 59, 0.8)';
+                    }
+                }
+            });
+
+            // 判定バナーの更新
+            const banner = document.getElementById('rule-banner');
+            const clearBtn = document.getElementById('btn-clear-rules');
+            if (rule) {
+                banner.classList.remove('hidden');
+                clearBtn.classList.remove('hidden');
+                document.getElementById('rule-badge').textContent = rule.label;
+                document.getElementById('rule-badge').style.backgroundColor = rule.color;
+                document.getElementById('rule-description').textContent = rule.description;
+                document.getElementById('rule-match-count').textContent = `該当: ${matchCount} / 13気候`;
+            } else {
+                banner.classList.add('hidden');
+                clearBtn.classList.add('hidden');
+            }
+
+            // モーダルが開いている場合はモーダルグラフも再描画
+            if (state.selectedClimateId) {
+                const selected = CLIMATE_DATA.find(c => c.id === state.selectedClimateId);
+                if (selected) {
+                    const modalCanvas = document.getElementById('modal-canvas');
+                    drawClimateChart(modalCanvas, selected, { isModal: true });
+                }
+            }
+        }
+
+        /**
+         * グラフモード切替（雨温図 ⇔ ハイサーグラフ）
+         */
+        function setChartMode(mode) {
+            state.chartMode = mode;
+            const btnClimo = document.getElementById('btn-mode-climograph');
+            const btnHyther = document.getElementById('btn-mode-hythergraph');
+            const modalToggleBtn = document.getElementById('modal-toggle-mode');
+            const modalCaption = document.getElementById('modal-chart-caption');
+
+            if (mode === 'climograph') {
+                btnClimo.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 bg-white text-slate-900 shadow-sm';
+                btnHyther.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 text-slate-600 hover:text-slate-900';
+                modalToggleBtn.textContent = 'ハイサーグラフへ切替';
+                modalCaption.textContent = '※雨温図表示中｜赤線：月平均気温（℃）／青棒：月降水量（mm）／グレー実線：0℃（100mm）';
+            } else {
+                btnHyther.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 bg-white text-slate-900 shadow-sm';
+                btnClimo.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 text-slate-600 hover:text-slate-900';
+                modalToggleBtn.textContent = '雨温図へ切替';
+                modalCaption.textContent = '※ハイサーグラフ表示中｜横軸：月降水量（mm）／縦軸：月平均気温（℃）／数字：1〜12月';
+            }
+
+            renderAll();
+        }
+
+        /**
+         * 判定ラインボタンのトグル操作
+         */
+        function toggleRule(ruleKey) {
+            state.activeRule = (state.activeRule === ruleKey) ? null : ruleKey;
+
+            document.querySelectorAll('.rule-btn').forEach(btn => {
+                const isSelected = btn.dataset.rule === state.activeRule;
+                if (isSelected) {
+                    btn.classList.add('ring-2', 'ring-slate-900', 'bg-slate-900', 'text-white', 'border-slate-900');
+                    btn.classList.remove('bg-white', 'text-slate-700', 'border-slate-300');
+                } else {
+                    btn.classList.remove('ring-2', 'ring-slate-900', 'bg-slate-900', 'text-white', 'border-slate-900');
+                    btn.classList.add('bg-white', 'text-slate-700', 'border-slate-300');
+                }
+            });
+
+            renderAll();
+        }
+
+        /**
+         * 拡大詳細モーダルを開く
+         */
+        function openDetailModal(climateId) {
+            const climate = CLIMATE_DATA.find(c => c.id === climateId);
+            if (!climate) return;
+
+            state.selectedClimateId = climateId;
+            const modal = document.getElementById('detail-modal');
+            const header = document.getElementById('modal-header');
+            const s = climate.stats;
+
+            header.style.backgroundColor = climate.bgColor;
+            const codeEl = document.getElementById('modal-code');
+            codeEl.textContent = climate.code;
+            codeEl.style.color = climate.codeColor;
+
+            document.getElementById('modal-name').textContent = climate.name;
+            document.getElementById('modal-group-badge').textContent = climate.groupName;
+            document.getElementById('modal-city').textContent = `代表都市モデル：${climate.city}`;
+            document.getElementById('modal-feature').textContent = climate.feature;
+
+            // 主要統計4カード
+            document.getElementById('modal-metrics-grid').innerHTML = `
+                <div class="bg-white p-2 rounded-lg border border-slate-200">
+                    <div class="text-[10px] text-slate-500">最暖月平均気温</div>
+                    <div class="font-extrabold text-rose-600 text-sm">${s.tMax}℃ <span class="text-[10px] text-slate-400">(${s.tMaxMonth}月)</span></div>
+                </div>
+                <div class="bg-white p-2 rounded-lg border border-slate-200">
+                    <div class="text-[10px] text-slate-500">最寒月平均気温</div>
+                    <div class="font-extrabold text-sky-700 text-sm">${s.tMin}℃ <span class="text-[10px] text-slate-400">(${s.tMinMonth}月)</span></div>
+                </div>
+                <div class="bg-white p-2 rounded-lg border border-slate-200">
+                    <div class="text-[10px] text-slate-500">年降水量 / 乾燥限界</div>
+                    <div class="font-extrabold text-slate-800 text-sm">${s.pTotal}mm <span class="text-[10px] text-slate-400">/ ${s.aridThreshold}mm</span></div>
+                </div>
+                <div class="bg-white p-2 rounded-lg border border-slate-200">
+                    <div class="text-[10px] text-slate-500">最少月降水量</div>
+                    <div class="font-extrabold text-blue-600 text-sm">${s.pMin}mm <span class="text-[10px] text-slate-400">(${s.pMinMonth}月)</span></div>
+                </div>
+            `;
+
+            // 判定ステップ文章生成
+            const steps = [];
+            steps.push(`① <b>寒帯(E)判定</b>：最暖月 ${s.tMax}℃ → ${s.tMax < 10 ? '<span class="text-purple-700 font-bold">10℃未満のため寒帯(E)</span>' : '10℃以上（無樹木気候ではない）'}`);
+            if (s.tMax >= 10) {
+                steps.push(`② <b>乾燥帯(B)判定</b>：年降水量 ${s.pTotal}mm vs 乾燥限界 ${s.aridThreshold}mm（${s.rainPattern}） → ${s.isArid ? '<span class="text-amber-700 font-bold">限界未満のため乾燥帯(B)</span>' : '限界以上（湿潤気候）'}`);
+            }
+            if (s.tMax >= 10 && !s.isArid) {
+                if (s.tMin >= 18) {
+                    steps.push(`③ <b>熱帯(A)判定</b>：最寒月 ${s.tMin}℃ ≧ 18℃ → <span class="text-rose-700 font-bold">熱帯(A)</span>。最少月 ${s.pMin}mm により <b>${climate.code}</b> に確定。`);
+                } else if (s.tMin >= -3) {
+                    steps.push(`③ <b>温帯(C)判定</b>：最寒月 ${s.tMin}℃（-3℃以上18℃未満）→ <span class="text-emerald-700 font-bold">温帯(C)</span>。降水季節性と夏の気温から <b>${climate.code}</b> に確定。`);
+                } else {
+                    steps.push(`③ <b>冷帯(D)判定</b>：最寒月 ${s.tMin}℃ ＜ -3℃ → <span class="text-sky-700 font-bold">冷帯(D)</span>。降水季節性から <b>${climate.code}</b> に確定。`);
+                }
+            }
+            document.getElementById('modal-logic-steps').innerHTML = steps.map(st => `<p class="leading-snug">${st}</p>`).join('');
+
+            // 12ヶ月データテーブル
+            document.getElementById('modal-annual-summary').textContent = `年平均気温: ${s.tAvg}℃ ／ 年降水量: ${s.pTotal}mm`;
+            const monthsHeader = Array.from({ length: 12 }, (_, i) => `<th class="py-1.5 px-1 border-b border-slate-200 bg-slate-50 font-bold">${i + 1}月</th>`).join('');
+            const tempRow = climate.temp.map(t => `<td class="py-1.5 px-1 border-b border-slate-100 text-rose-600 font-bold">${t.toFixed(1)}</td>`).join('');
+            const precipRow = climate.precip.map(p => `<td class="py-1.5 px-1 text-sky-700 font-bold">${p}</td>`).join('');
+
+            document.getElementById('modal-data-table').innerHTML = `
+                <thead>
+                    <tr>
+                        <th class="py-1.5 px-2 border-b border-slate-200 bg-slate-50 text-left font-bold text-slate-600">項目</th>
+                        ${monthsHeader}
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="py-1.5 px-2 border-b border-slate-100 text-left font-bold text-rose-700 bg-rose-50/40 whitespace-nowrap">気温(℃)</td>
+                        ${tempRow}
+                    </tr>
+                    <tr>
+                        <td class="py-1.5 px-2 text-left font-bold text-sky-700 bg-sky-50/40 whitespace-nowrap">降水(mm)</td>
+                        ${precipRow}
+                    </tr>
+                </tbody>
+            `;
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            // レイアウト確定後にモーダルキャンバスを描画
+            requestAnimationFrame(() => {
+                const modalCanvas = document.getElementById('modal-canvas');
+                drawClimateChart(modalCanvas, climate, { isModal: true });
+            });
+        }
+
+        function closeDetailModal() {
+            state.selectedClimateId = null;
+            const modal = document.getElementById('detail-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // 初期化処理（DOM準備状態に関わらず確実に実行）
+        function initApp() {
+            buildGridCards();
+            renderAll();
+
+            document.getElementById('btn-mode-climograph').addEventListener('click', () => setChartMode('climograph'));
+            document.getElementById('btn-mode-hythergraph').addEventListener('click', () => setChartMode('hythergraph'));
+
+            document.querySelectorAll('.rule-btn').forEach(btn => {
+                btn.addEventListener('click', () => toggleRule(btn.dataset.rule));
+            });
+
+            document.getElementById('btn-clear-rules').addEventListener('click', () => {
+                if (state.activeRule) toggleRule(state.activeRule);
+            });
+
+            document.getElementById('modal-close').addEventListener('click', closeDetailModal);
+            document.getElementById('detail-modal').addEventListener('click', (e) => {
+                if (e.target.id === 'detail-modal') closeDetailModal();
+            });
+            document.getElementById('modal-toggle-mode').addEventListener('click', () => {
+                setChartMode(state.chartMode === 'climograph' ? 'hythergraph' : 'climograph');
+            });
+
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && state.selectedClimateId) {
+                    closeDetailModal();
+                }
+            });
+        }
+
+        if (document.readyState === 'loading') {
+            window.addEventListener('DOMContentLoaded', initApp);
+        } else {
+            initApp();
+        }
+
+        // 画面リサイズ時に全Canvasをシャープに再描画
+        let resizeTimer;
+        window.addEventListener('resize', () => {
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(renderAll, 80);
+        });
+    </script>
+</body>
+</html>
