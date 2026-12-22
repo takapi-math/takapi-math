@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ヘンリーの法則 シミュレーター</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            background-color: #f8fafc;
+            color: #1e293b;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* カスタムレンジスライダー */
+        input[type=range] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            background: #cbd5e1;
+            height: 8px;
+            border-radius: 4px;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            margin-top: -8px;
+            background-color: #0284c7;
+            height: 24px;
+            width: 24px;
+            border-radius: 50%;
+            border: 3px solid #ffffff;
+            box-shadow: 0 2px 6px rgba(2, 132, 199, 0.4);
+            transition: transform 0.1s ease;
+        }
+        input[type=range]::-webkit-slider-thumb:active {
+            transform: scale(1.15);
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-start p-2 sm:p-4">
+
+    <!-- メインコンテナ（縦型スマホ最適化） -->
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-lg border border-slate-200 overflow-hidden flex flex-col">
+
+        <!-- 0. タイトルと簡単な説明 -->
+        <div class="px-3 pt-3 pb-2 bg-white border-b border-slate-200 text-center">
+            <h1 class="text-base font-extrabold text-slate-800 tracking-tight">ヘンリーの法則</h1>
+            <p class="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                一定温度で、一定量の水に溶ける気体の<strong class="text-slate-700">質量</strong>は、その気体の<strong class="text-slate-700">圧力に比例</strong>する。
+            </p>
+        </div>
+
+        <!-- 1. 圧力コントロールエリア（図のすぐ上に配置） -->
+        <div class="p-3 bg-slate-50 border-b border-slate-200">
+            <div class="flex items-center justify-between mb-1.5">
+                <span class="text-xs font-bold text-slate-600">圧力（ピストンを押す力）</span>
+                <div class="flex items-baseline gap-1">
+                    <span id="pressureDisplay" class="text-lg font-extrabold text-sky-700">1.01 × 10⁵ Pa</span>
+                    <span id="multBadge" class="text-[11px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700">1倍</span>
+                </div>
+            </div>
+
+            <!-- スライダー -->
+            <input type="range" id="pressureSlider" min="1" max="5" step="1" value="1" class="w-full my-1">
+
+            <!-- クイックボタン -->
+            <div class="grid grid-cols-5 gap-1.5 mt-2">
+                <button data-p="1" class="p-btn py-1.5 rounded-lg text-xs font-bold border transition bg-sky-600 text-white border-sky-600 shadow-sm">1倍</button>
+                <button data-p="2" class="p-btn py-1.5 rounded-lg text-xs font-bold border transition bg-white text-slate-600 border-slate-300 hover:bg-slate-100">2倍</button>
+                <button data-p="3" class="p-btn py-1.5 rounded-lg text-xs font-bold border transition bg-white text-slate-600 border-slate-300 hover:bg-slate-100">3倍</button>
+                <button data-p="4" class="p-btn py-1.5 rounded-lg text-xs font-bold border transition bg-white text-slate-600 border-slate-300 hover:bg-slate-100">4倍</button>
+                <button data-p="5" class="p-btn py-1.5 rounded-lg text-xs font-bold border transition bg-white text-slate-600 border-slate-300 hover:bg-slate-100">5倍</button>
+            </div>
+        </div>
+
+        <!-- 2. シミュレーション図（Canvas） -->
+        <div class="relative w-full h-[270px] bg-white border-b border-slate-200">
+            <canvas id="simCanvas"></canvas>
+        </div>
+
+        <!-- 3. 数値カード（3列横並び・問題(1)(2)(3)対応） -->
+        <div class="p-3 grid grid-cols-3 gap-2 bg-slate-50">
+            <!-- (1) 溶ける質量 -->
+            <div class="bg-white rounded-xl p-2 border border-slate-200 shadow-sm flex flex-col items-center justify-between text-center">
+                <span class="text-[10px] font-bold text-slate-500 leading-tight">(1) 溶ける質量</span>
+                <div class="my-1">
+                    <span id="massVal" class="text-sm font-extrabold text-slate-800 block leading-none">2.00×10⁻³</span>
+                    <span class="text-[10px] font-bold text-slate-500">g</span>
+                </div>
+                <span id="massBadge" class="w-full py-1 rounded-md text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300">
+                    基準の 1 倍
+                </span>
+            </div>
+
+            <!-- (2) その圧力での体積 -->
+            <div class="bg-white rounded-xl p-2 border border-sky-200 shadow-sm flex flex-col items-center justify-between text-center">
+                <span class="text-[10px] font-bold text-sky-700 leading-tight">(2) 今の圧力での体積</span>
+                <div class="my-1">
+                    <span id="volCurrentVal" class="text-sm font-extrabold text-sky-700 block leading-none">22.4</span>
+                    <span class="text-[10px] font-bold text-sky-600">mL</span>
+                </div>
+                <span class="w-full py-1 rounded-md text-[10px] font-extrabold bg-sky-100 text-sky-800 border border-sky-300">
+                    変化なし (1倍)
+                </span>
+            </div>
+
+            <!-- (3) 1.01×10^5 Paに戻した体積 -->
+            <div class="bg-white rounded-xl p-2 border border-rose-200 shadow-sm flex flex-col items-center justify-between text-center">
+                <span class="text-[10px] font-bold text-rose-700 leading-tight">(3) 基準圧に戻した体積</span>
+                <div class="my-1">
+                    <span id="volStdVal" class="text-sm font-extrabold text-rose-600 block leading-none">22.4</span>
+                    <span class="text-[10px] font-bold text-rose-500">mL</span>
+                </div>
+                <span id="volStdBadge" class="w-full py-1 rounded-md text-[10px] font-extrabold bg-rose-100 text-rose-800 border border-rose-300">
+                    基準の 1 倍
+                </span>
+            </div>
+        </div>
+
+        <!-- 4. コンパクトポイント解説 -->
+        <div class="px-3 pb-3 bg-slate-50">
+            <div class="bg-white rounded-xl p-2.5 border border-slate-200 text-[11px] leading-relaxed text-slate-700">
+                <div class="flex items-start gap-1.5 mb-1">
+                    <span class="inline-block w-2 h-2 rounded-full bg-sky-500 mt-1 shrink-0"></span>
+                    <p>圧力を上げても、水中の<strong class="text-sky-700">22.4 mLの点線枠</strong>に分子がぎっしり圧縮されるだけなので、その圧力での体積は変わりません。</p>
+                </div>
+                <div class="flex items-start gap-1.5">
+                    <span class="inline-block w-2 h-2 rounded-full bg-rose-500 mt-1 shrink-0"></span>
+                    <p>溶けた分を<strong class="text-rose-600">1.01×10⁵ Paに戻す</strong>と、圧縮が解けて体積が圧力倍率と同じだけ膨張します。</p>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        /**
+         * ヘンリーの法則 インタラクティブ・シミュレーター
+         * - 圧力増加時に水中の「22.4 mL」点線枠はサイズ固定のまま、粒子数（質量）と密度が増える
+         * - 右側に「1.01×10⁵ Pa に戻したときの膨張ボックス」を常時表示
+         */
+
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // UI要素
+        const pressureSlider = document.getElementById('pressureSlider');
+        const pressureDisplay = document.getElementById('pressureDisplay');
+        const multBadge = document.getElementById('multBadge');
+        const massVal = document.getElementById('massVal');
+        const massBadge = document.getElementById('massBadge');
+        const volCurrentVal = document.getElementById('volCurrentVal');
+        const volStdVal = document.getElementById('volStdVal');
+        const volStdBadge = document.getElementById('volStdBadge');
+        const pButtons = document.querySelectorAll('.p-btn');
+
+        // 状態管理
+        let pressureMult = 1;       // 目標の圧力倍率 (1〜5)
+        let smoothedP = 1;          // アニメーション用の滑らかな圧力倍率
+
+        // 粒子設定
+        const BASE_GAS_PARTICLES = 10;    // 気相の粒子数（固定）
+        const BASE_WATER_PARTICLES = 2;   // 1倍時の水中粒子数（最大5倍 = 10個）
+        const MAX_WATER_PARTICLES = BASE_WATER_PARTICLES * 5;
+
+        class Particle {
+            constructor(radius) {
+                this.x = Math.random(); // 0〜1の相対座標
+                this.y = Math.random();
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 0.004 + Math.random() * 0.004;
+                this.vx = Math.cos(angle) * speed;
+                this.vy = Math.sin(angle) * speed;
+                this.radius = radius;
+            }
+            update(speedFactor = 1) {
+                this.x += this.vx * speedFactor;
+                this.y += this.vy * speedFactor;
+                if (this.x < 0.05) { this.x = 0.05; this.vx *= -1; }
+                if (this.x > 0.95) { this.x = 0.95; this.vx *= -1; }
+                if (this.y < 0.05) { this.y = 0.05; this.vy *= -1; }
+                if (this.y > 0.95) { this.y = 0.95; this.vy *= -1; }
+            }
+        }
+
+        const gasParticles = Array.from({ length: BASE_GAS_PARTICLES }, () => new Particle(3.8));
+        const waterParticlesPool = Array.from({ length: MAX_WATER_PARTICLES }, () => new Particle(3.8));
+        const expandedParticlesPool = Array.from({ length: MAX_WATER_PARTICLES }, () => new Particle(3.8));
+
+        /**
+         * Canvasの解像度をデバイスピクセル比に合わせて調整
+         */
+        function resizeCanvas() {
+            const rect = canvas.parentElement.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        /**
+         * UIの数値を現在の圧力倍率に合わせて更新
+         */
+        function updateUI(p) {
+            pressureMult = p;
+            pressureSlider.value = p;
+
+            const pressurePa = (1.01 * p).toFixed(2);
+            pressureDisplay.textContent = `${pressurePa} × 10⁵ Pa`;
+            multBadge.textContent = `${p}倍`;
+
+            // (1) 質量
+            const mass = (2.00 * p).toFixed(2);
+            massVal.textContent = `${mass}×10⁻³`;
+            massBadge.textContent = `基準の ${p} 倍`;
+
+            // (2) 今の圧力での体積（常に22.4 mL）
+            volCurrentVal.textContent = `22.4`;
+
+            // (3) 基準圧に戻した体積
+            const stdVol = (22.4 * p).toFixed(1);
+            volStdVal.textContent = stdVol;
+            volStdBadge.textContent = `基準の ${p} 倍`;
+
+            // ボタンのアクティブ状態更新
+            pButtons.forEach(btn => {
+                const bp = Number(btn.dataset.p);
+                if (bp === p) {
+                    btn.className = "p-btn py-1.5 rounded-lg text-xs font-bold border transition bg-sky-600 text-white border-sky-600 shadow-sm";
+                } else {
+                    btn.className = "p-btn py-1.5 rounded-lg text-xs font-bold border transition bg-white text-slate-600 border-slate-300 hover:bg-slate-100";
+                }
+            });
+        }
+
+        // イベントリスナー
+        pressureSlider.addEventListener('input', (e) => updateUI(Number(e.target.value)));
+        pButtons.forEach(btn => {
+            btn.addEventListener('click', () => updateUI(Number(btn.dataset.p)));
+        });
+        window.addEventListener('resize', resizeCanvas);
+
+        /**
+         * メイン描画ループ
+         */
+        function draw() {
+            const w = canvas.parentElement.getBoundingClientRect().width;
+            const h = canvas.parentElement.getBoundingClientRect().height;
+            ctx.clearRect(0, 0, w, h);
+
+            // 滑らかに補間
+            smoothedP += (pressureMult - smoothedP) * 0.12;
+
+            // --- 左側：シリンダーのレイアウト ---
+            const cylW = Math.min(130, w * 0.36);
+            const cylX = w * 0.08;
+            const cylBottom = h - 22;
+            const waterH = 56;
+            const cylTop = 34;
+            const maxGasH = cylBottom - waterH - cylTop - 16;
+            const currentGasH = maxGasH / smoothedP;
+            const pistonY = cylBottom - waterH - currentGasH;
+            const cylCenterX = cylX + cylW / 2;
+
+            // シリンダー上部のラベル
+            ctx.fillStyle = "#334155";
+            ctx.font = "bold 11px 'Noto Sans JP', sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(`${(1.01 * pressureMult).toFixed(2)}×10⁵ Pa`, cylCenterX, 19);
+
+            // ピストン（上からの押し棒）
+            ctx.fillStyle = "#94a3b8";
+            ctx.fillRect(cylCenterX - 5, cylTop - 6, 10, Math.max(0, pistonY - (cylTop - 6)));
+            // ピストン板
+            ctx.fillStyle = "#475569";
+            ctx.fillRect(cylX + 2, pistonY - 6, cylW - 4, 6);
+
+            // 水（1.00 L）
+            ctx.fillStyle = "#e0f2fe";
+            ctx.fillRect(cylX, cylBottom - waterH, cylW, waterH);
+            ctx.strokeStyle = "#38bdf8";
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(cylX, cylBottom - waterH);
+            ctx.lineTo(cylX + cylW, cylBottom - waterH);
+            ctx.stroke();
+
+            // 水 1.00 L ラベル
+            ctx.fillStyle = "#0369a1";
+            ctx.font = "bold 10px 'Noto Sans JP', sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText("水 1.00 L", cylCenterX, cylBottom - 7);
+
+            // シリンダーの枠線（左・下・右）
+            ctx.strokeStyle = "#1e293b";
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(cylX, cylTop);
+            ctx.lineTo(cylX, cylBottom);
+            ctx.lineTo(cylX + cylW, cylBottom);
+            ctx.lineTo(cylX + cylW, cylTop);
+            ctx.stroke();
+
+            // 溶けた水素の体積エリア（点線枠で「22.4 mL 固定」を強調し、圧力に応じて色が濃くなる＝ぎっしり圧縮）
+            const dissolvedAreaH = 26;
+            const dissolvedAreaY = cylBottom - waterH + 10;
+            const densityAlpha = 0.25 + (smoothedP - 1) * 0.14;
+            ctx.fillStyle = `rgba(14, 165, 233, ${Math.min(0.85, densityAlpha)})`;
+            ctx.strokeStyle = "#0284c7";
+            ctx.lineWidth = 1.8;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            ctx.roundRect(cylX + 6, dissolvedAreaY, cylW - 12, dissolvedAreaH, 6);
+            ctx.fill();
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // 気相の粒子
+            gasParticles.forEach(p => {
+                p.update(1 + smoothedP * 0.2);
+                const px = cylX + p.x * cylW;
+                const py = pistonY + p.y * currentGasH;
+                ctx.beginPath();
+                ctx.arc(px, py, p.radius, 0, Math.PI * 2);
+                ctx.fillStyle = "#ffffff";
+                ctx.fill();
+                ctx.strokeStyle = "#334155";
+                ctx.lineWidth = 1.8;
+                ctx.stroke();
+            });
+
+            // 水中に溶けた粒子（同じ枠の中に圧力倍率に比例してぎっしり増える！）
+            const activeWaterCount = BASE_WATER_PARTICLES * pressureMult;
+            for (let i = 0; i < activeWaterCount; i++) {
+                const p = waterParticlesPool[i];
+                p.update(0.7);
+                const px = cylX + 12 + p.x * (cylW - 24);
+                const py = dissolvedAreaY + 5 + p.y * (dissolvedAreaH - 10);
+                ctx.beginPath();
+                ctx.arc(px, py, p.radius, 0, Math.PI * 2);
+                ctx.fillStyle = "#ffffff";
+                ctx.fill();
+                ctx.strokeStyle = "#0369a1";
+                ctx.lineWidth = 1.8;
+                ctx.stroke();
+            }
+
+            // 点線枠が「22.4 mL」であることを明示するバッジ
+            ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+            ctx.beginPath();
+            ctx.roundRect(cylCenterX - 24, dissolvedAreaY - 7, 48, 12, 4);
+            ctx.fill();
+            ctx.fillStyle = "#0369a1";
+            ctx.font = "bold 9px 'Noto Sans JP', sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText("22.4 mL", cylCenterX, dissolvedAreaY + 2);
+
+            // --- 右側：1.01×10⁵ Pa に戻したときの膨張ボックス（常時表示） ---
+            const expW = Math.min(130, w * 0.36);
+            const expX = w - expW - w * 0.08;
+            const expCenterX = expX + expW / 2;
+            const expBaseH = dissolvedAreaH;
+            const maxExpH = 148;
+            // 体積倍率に比例して高さが膨張（1倍=26px → 5倍=最大高さ付近）
+            const expH = Math.min(maxExpH, expBaseH * (1 + (smoothedP - 1) * 1.15));
+            const expBottom = cylBottom - 16;
+            const expY = expBottom - expH;
+
+            // 中央の赤い接続矢印
+            const arrowStartX = cylX + cylW + 4;
+            const arrowStartY = dissolvedAreaY + dissolvedAreaH / 2;
+            const arrowEndX = expX - 6;
+            const arrowEndY = expY + expH / 2;
+            ctx.strokeStyle = "#f43f5e";
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(arrowStartX, arrowStartY);
+            ctx.quadraticCurveTo((arrowStartX + arrowEndX) / 2, Math.min(arrowStartY, arrowEndY) - 18, arrowEndX, arrowEndY);
+            ctx.stroke();
+
+            // 矢じり
+            ctx.fillStyle = "#f43f5e";
+            ctx.beginPath();
+            ctx.moveTo(arrowEndX + 2, arrowEndY);
+            ctx.lineTo(arrowEndX - 6, arrowEndY - 5);
+            ctx.lineTo(arrowEndX - 5, arrowEndY + 5);
+            ctx.closePath();
+            ctx.fill();
+
+            // 右ボックス上部のラベル
+            ctx.fillStyle = "#e11d48";
+            ctx.font = "bold 10px 'Noto Sans JP', sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText("1.01×10⁵ Pa に戻すと", expCenterX, expY - 12);
+
+            // 膨張ボックス本体
+            ctx.fillStyle = "rgba(255, 241, 242, 0.85)";
+            ctx.strokeStyle = "#f43f5e";
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 3]);
+            ctx.beginPath();
+            ctx.roundRect(expX, expY, expW, expH, 8);
+            ctx.fill();
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // 膨張ボックス内の粒子（数は水中と同じだが、広い空間に広がって密度は1倍のまま）
+            for (let i = 0; i < activeWaterCount; i++) {
+                const p = expandedParticlesPool[i];
+                p.update(0.8);
+                const px = expX + 10 + p.x * (expW - 20);
+                const py = expY + 10 + p.y * (expH - 20);
+                ctx.beginPath();
+                ctx.arc(px, py, p.radius, 0, Math.PI * 2);
+                ctx.fillStyle = "#ffffff";
+                ctx.fill();
+                ctx.strokeStyle = "#e11d48";
+                ctx.lineWidth = 1.8;
+                ctx.stroke();
+            }
+
+            // 膨張後の体積ラベル
+            ctx.fillStyle = "#be123c";
+            ctx.font = "extrabold 11px 'Noto Sans JP', sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(`${(22.4 * pressureMult).toFixed(1)} mL`, expCenterX, expBottom + 15);
+
+            requestAnimationFrame(draw);
+        }
+
+        // 初期化と起動
+        window.onload = function () {
+            resizeCanvas();
+            updateUI(1);
+            draw();
+        };
+    </script>
+</body>
+</html>
